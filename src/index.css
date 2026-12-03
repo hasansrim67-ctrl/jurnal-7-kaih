@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Tema Warna Biru Muda Kemendikdasmen yang Jelas & Segar */
+body {
+  background-color: #dbeafe !important;
+}
+
+.min-h-screen {
+  background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 45%, #dbeafe 100%) !important;
+}
+
+.bg-emerald-50,
+.bg-emerald-50\/50,
+.bg-emerald-50\/40 {
+  background-color: #e0f2fe !important;
+}
+
+.bg-emerald-100 {
+  background-color: #bae6fd !important;
+}
+
+.bg-emerald-600 {
+  background-color: #0284c7 !important;
+}
+
+.hover\:bg-emerald-700:hover,
+.hover\:bg-emerald-600:hover {
+  background-color: #0369a1 !important;
+}
+
+.text-emerald-600,
+.text-emerald-700,
+.text-emerald-800 {
+  color: #0369a1 !important;
+}
+
+.border-emerald-100,
+.border-emerald-200 {
+  border-color: #7dd3fc !important;
+}
+
+.ring-emerald-200 {
+  --tw-ring-color: #7dd3fc !important;
+}
