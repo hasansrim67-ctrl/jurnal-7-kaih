@@ -1,8 +1,7 @@
+import { useEffect, useState } from 'react';
 import { HABITS, formatDateID, weekRangeLabel } from '@/lib/weeks';
 import type { TeacherProfile } from '@/lib/teacherProfile';
 import type { Scores } from '@/lib/reportGenerator';
-import lambangTikep from '../assets/LAMBANG_TIKEP.png';
-import lambangTutwuri from '../assets/Tutwuri.png';
 
 interface StudentInfo {
   nama_murid: string;
@@ -25,14 +24,42 @@ export interface PrintableReportData {
   recommendation: string;
 }
 
+async function imageToDataUrl(url: string): Promise<string> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve((reader.result as string) || url);
+    reader.onerror = () => resolve(url);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export function PrintableReport({ data }: { data: PrintableReportData }) {
   const { profile, qrCodes, student, report, dailyDate, recommendation } = data;
+  const [logos, setLogos] = useState<{ tikep: string; tutwuri: string }>({
+    tikep: '/LAMBANG_TIKEP.png',
+    tutwuri: '/Tutwuri.png',
+  });
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      imageToDataUrl('/LAMBANG_TIKEP.png').catch(() => '/LAMBANG_TIKEP.png'),
+      imageToDataUrl('/Tutwuri.png').catch(() => '/Tutwuri.png'),
+    ]).then(([tikep, tutwuri]) => {
+      if (active) setLogos({ tikep, tutwuri });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <article className="printable-report">
       <div className="print-kop-row">
         <img
-          src={lambangTikep}
+          src={logos.tikep}
           alt="Lambang Kota Tidore Kepulauan"
           className="print-kop-logo"
         />
@@ -45,7 +72,7 @@ export function PrintableReport({ data }: { data: PrintableReportData }) {
         </div>
 
         <img
-          src={lambangTutwuri}
+          src={logos.tutwuri}
           alt="Lambang Tut Wuri Handayani"
           className="print-kop-logo"
         />
