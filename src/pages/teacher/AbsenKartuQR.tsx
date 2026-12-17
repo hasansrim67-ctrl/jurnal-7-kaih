@@ -276,67 +276,92 @@ export default function AbsenKartuQR() {
           {students.length === 0 ? (
             <EmptyState icon={<Users className="w-7 h-7" />} title="Belum ada data murid" subtitle="Tambahkan murid terlebih dahulu di tab Data Murid." />
           ) : (
-            <div className="printable-report !block !static grid grid-cols-1 md:grid-cols-2 gap-4">
-              {students.map((s, index) => (
-                <div
-                  key={s.id}
-                  style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
-                  className="border-2 border-slate-800 rounded-xl p-3 bg-white text-black shadow-sm"
-                >
-                  <div className="flex items-center justify-between gap-2 border-b-2 border-double border-black pb-2 mb-2">
-                    <img src={logos.tikep} alt="Tidore" className="w-10 h-10 object-contain shrink-0" />
-                    <div className="text-center flex-1 leading-tight">
-                      <p className="text-[9px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
-                      <p className="text-[10px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
-                      <p className="text-[10px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
-                      <p className="text-[8px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
+                     <div className="printable-report !static">
+              <style>{`
+                .grid-kartu-pelajar {
+                  display: grid !important;
+                  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                  gap: 12px !important;
+                  width: 100% !important;
+                  max-width: 760px !important;
+                }
+                @media (max-width: 640px) {
+                  .grid-kartu-pelajar {
+                    grid-template-columns: 1fr !important;
+                  }
+                }
+                @media print {
+                  .grid-kartu-pelajar {
+                    display: grid !important;
+                    grid-template-columns: repeat(2, 1fr) !important;
+                    gap: 10px !important;
+                    max-width: 100% !important;
+                  }
+                }
+              `}</style>
+              <div className="grid-kartu-pelajar">
+                {students.map((s, index) => (
+                  <div
+                    key={s.id}
+                    style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+                    className="border-2 border-slate-800 rounded-xl p-2.5 bg-white text-black shadow-sm"
+                  >
+                    <div className="flex items-center justify-between gap-1.5 border-b-2 border-double border-black pb-1.5 mb-1.5">
+                      <img src={logos.tikep} alt="Tidore" className="w-9 h-9 object-contain shrink-0" />
+                      <div className="text-center flex-1 leading-tight">
+                        <p className="text-[8px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
+                        <p className="text-[9px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
+                        <p className="text-[9px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
+                        <p className="text-[7px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
+                      </div>
+                      <img src={logos.tutwuri} alt="Tut Wuri" className="w-9 h-9 object-contain shrink-0" />
                     </div>
-                    <img src={logos.tutwuri} alt="Tut Wuri" className="w-10 h-10 object-contain shrink-0" />
-                  </div>
 
-                  <p className="text-center font-bold text-[10px] underline mb-2">KARTU PELAJAR &amp; ABSENSI QR</p>
+                    <p className="text-center font-bold text-[9px] underline mb-1.5">KARTU PELAJAR &amp; ABSENSI QR</p>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <table className="text-[9.5px] leading-snug flex-1">
-                      <tbody>
-                        <tr>
-                          <td className="pr-2 font-semibold">No. Urut</td>
-                          <td>: {index + 1}</td>
-                        </tr>
-                        <tr>
-                          <td className="pr-2 font-semibold">Nama Murid</td>
-                          <td className="font-bold">: {s.nama_murid}</td>
-                        </tr>
-                        <tr>
-                          <td className="pr-2 font-semibold">Kelas</td>
-                          <td>: {s.kelas || profile?.kelas || '-'}</td>
-                        </tr>
-                        <tr>
-                          <td className="pr-2 font-semibold">ID Kartu</td>
-                          <td>: {s.id.slice(0, 8).toUpperCase()}</td>
-                        </tr>
-                      </tbody>
-                    </table>
+                    <div className="flex items-center justify-between gap-2">
+                      <table className="text-[8.5px] leading-snug">
+                        <tbody>
+                          <tr>
+                            <td className="pr-1.5 font-semibold whitespace-nowrap">No. Urut</td>
+                            <td>: {index + 1}</td>
+                          </tr>
+                          <tr>
+                            <td className="pr-1.5 font-semibold whitespace-nowrap">Nama Murid</td>
+                            <td className="font-bold">: {s.nama_murid}</td>
+                          </tr>
+                          <tr>
+                            <td className="pr-1.5 font-semibold whitespace-nowrap">Kelas</td>
+                            <td>: {s.kelas || profile?.kelas || '-'}</td>
+                          </tr>
+                          <tr>
+                            <td className="pr-1.5 font-semibold whitespace-nowrap">ID Kartu</td>
+                            <td>: {s.id.slice(0, 8).toUpperCase()}</td>
+                          </tr>
+                        </tbody>
+                      </table>
 
-                    <div className="flex flex-col items-center shrink-0">
-                      {qrMap[s.id] && (
-                        <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
-                      )}
-                      <span className="text-[7.5px] text-slate-500 mt-0.5">Scan Absen</span>
+                      <div className="flex flex-col items-center shrink-0">
+                        {qrMap[s.id] && (
+                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-16 h-16 border border-slate-300 p-0.5" />
+                        )}
+                        <span className="text-[7px] text-slate-500 mt-0.5">Scan Absen</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-1.5 pt-1 border-t border-slate-200 flex justify-end">
+                      <div className="text-center text-[7.5px] leading-tight">
+                        <p>Tidore, {formatDateID(todayJakarta())}</p>
+                        <p>Kepala Sekolah,</p>
+                        <p className="font-bold underline mt-4">{profile?.nama_kepala_sekolah || '.........................'}</p>
+                        <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
+                      </div>
                     </div>
                   </div>
-
-                  <div className="mt-2 pt-1.5 border-t border-slate-200 flex justify-end">
-                    <div className="text-center text-[8.5px] leading-tight">
-                      <p>Tidore, {formatDateID(todayJakarta())}</p>
-                      <p>Kepala Sekolah,</p>
-                      <p className="font-bold underline mt-5">{profile?.nama_kepala_sekolah || '.........................'}</p>
-                      <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
+
           )}
         </Card>
       )}
