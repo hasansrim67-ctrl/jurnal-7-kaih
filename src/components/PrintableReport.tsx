@@ -30,44 +30,11 @@ export function PrintableReport({ data }: { data: PrintableReportData }) {
 
   return (
     <article className="printable-report">
-      <style>{`
-        @media print {
-          @page {
-            size: A4 portrait;
-            margin: 10mm 12mm;
-          }
-          body, html {
-            height: auto !important;
-            overflow: visible !important;
-          }
-          .printable-report {
-            page-break-after: avoid !important;
-            break-after: avoid !important;
-          }
-        }
-      `}</style>
-
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          width: '100%',
-          paddingBottom: '8px',
-        }}
-      >
+      <div className="print-kop-row">
         <img
           src={lambangTikep}
           alt="Lambang Kota Tidore Kepulauan"
-          style={{
-            display: 'block',
-            width: '68px',
-            height: '68px',
-            objectFit: 'contain',
-            flexShrink: 0,
-          }}
+          className="print-kop-logo"
         />
 
         <div className="print-report-heading" style={{ flex: 1, textAlign: 'center' }}>
@@ -80,13 +47,7 @@ export function PrintableReport({ data }: { data: PrintableReportData }) {
         <img
           src={lambangTutwuri}
           alt="Lambang Tut Wuri Handayani"
-          style={{
-            display: 'block',
-            width: '68px',
-            height: '68px',
-            objectFit: 'contain',
-            flexShrink: 0,
-          }}
+          className="print-kop-logo"
         />
       </div>
 
