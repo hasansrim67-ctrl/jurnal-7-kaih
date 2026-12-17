@@ -112,13 +112,27 @@ export default function AbsenKartuQR() {
   async function startScanner() {
     setScanError('');
     try {
-      const html5Qr = new Html5Qrcode('qr-reader-box');
+      const html5Qr = new Html5Qrcode('qr-reader-box', {
+        verbose: false,
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true,
+        },
+      });
       scannerRef.current = html5Qr;
       setScanning(true);
 
       await html5Qr.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 230, height: 230 } },
+        {
+          fps: 15,
+          qrbox: { width: 220, height: 220 },
+          videoConstraints: {
+            facingMode: 'environment',
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            focusMode: 'continuous',
+          } as MediaTrackConstraints,
+        },
         (decodedText) => {
           const cleanCode = decodedText.trim();
           const key = `${cleanCode}_${mode}`;
@@ -126,7 +140,7 @@ export default function AbsenKartuQR() {
 
           const matched = students.find((s) => s.id === cleanCode);
           if (!matched) {
-            setScanError('QR-Code tidak dikenali sebagai murid di kelas ini.');
+            setScanError(`QR terbaca (${cleanCode.slice(0, 8)}...), tetapi tidak cocok dengan murid di kelas ini.`);
             return;
           }
 
@@ -140,8 +154,12 @@ export default function AbsenKartuQR() {
           setScanError('');
           setLastScan({ student: matched, mode, jam, waUrl });
 
+          html5Qr.stop().catch(() => {});
+          scannerRef.current = null;
+          setScanning(false);
+
           if (waUrl) {
-            window.open(waUrl, '_blank', 'noopener,noreferrer');
+            window.location.href = waUrl;
           }
         },
         () => {}
@@ -343,7 +361,8 @@ export default function AbsenKartuQR() {
 
                       <div className="flex flex-col items-center shrink-0">
                         {qrMap[s.id] && (
-                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-16 h-16 border border-slate-300 p-0.5" />
+                                                  <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
+
                         )}
                         <span className="text-[7px] text-slate-500 mt-0.5">Scan Absen</span>
                       </div>
