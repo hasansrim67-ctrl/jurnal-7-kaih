@@ -251,18 +251,11 @@ export default function LaporanMingguan() {
   function generateRecommendation(student: StudentRow, report: StoredReport | null, mode: 'harian' | 'mingguan' = 'mingguan') {
     let text = '';
     if (mode === 'harian') {
-      const liveDaily = buildLiveScores(student.id, monitorDate);
-      const scaledScores: Scores = {};
-      let scaledTotal = 0;
-      HABITS.forEach((_, idx) => {
-        const done = (liveDaily.scores[String(idx + 1)] ?? 0) > 0 ? 7 : 0;
-        scaledScores[String(idx + 1)] = done;
-        scaledTotal += done;
-      });
+      const liveWeekly = buildLiveScores(student.id);
       text = buildRecommendation({
         studentName: student.nama_murid,
-        scores: scaledScores,
-        total: scaledTotal,
+        scores: liveWeekly.scores,
+        total: liveWeekly.total,
       });
     } else if (report) {
       text = buildRecommendation({
@@ -319,6 +312,33 @@ export default function LaporanMingguan() {
     const recoText = reco ? `\n*Rekomendasi Pembinaan:*\n${reco}` : '';
     const text = `*Laporan Mingguan 7 KAIH*\n${row.student.nama_murid} — Minggu ${weekRangeLabel(targetWeek)}\n\n${row.report?.narrative ?? ''}${recoText}`;
     return `https://wa.me/${row.student.wa_ortu}?text=${encodeURIComponent(text)}`;
+  }
+  function dailyReportWaLink(item: {
+    student: StudentRow;
+    habitsCompleted: number;
+    totalPhotos: number;
+    groupedByHabit: { habitIndex: number; habitName: string }[];
+  }): string {
+    const doneList =
+      item.groupedByHabit.length > 0
+        ? item.groupedByHabit.map((g) => `✅ ${g.habitIndex}. ${g.habitName}`).join('\n')
+        : '_Belum ada kegiatan yang dilaporkan pada tanggal ini._';
+    const liveWeekly = buildLiveScores(item.student.id);
+    const recoText = ensureRecommendation(item.student, null);
+    const waliName = teacherProfile?.nama_guru
+      ? `\n\nHormat kami,\nWali Kelas ${item.student.kelas || teacherProfile.kelas || '-'}\n*${teacherProfile.nama_guru}*`
+      : '';
+    const text =
+      `*Laporan Harian & Akumulasi Mingguan 7 KAIH*\n` +
+      `Nama Murid: *${item.student.nama_murid}*\n` +
+      `Kelas: ${item.student.kelas || '-'}\n` +
+      `Tanggal Pantauan: ${monitorDate}\n` +
+      `Capaian Hari Ini: *${item.habitsCompleted}/7 Kebiasaan* (${item.totalPhotos} foto)\n` +
+      `Akumulasi Minggu Ini: *${liveWeekly.total}/49 Poin*\n\n` +
+      `*Kegiatan Terlaksana (${monitorDate}):*\n${doneList}\n\n` +
+      `*Rekomendasi Pembinaan AI (s.d. ${monitorDate}):*\n${recoText}${waliName}`;
+    const cleanWa = item.student.wa_ortu.replace(/[^0-9]/g, '');
+    return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(text)].join('/');
   }
 
   async function archiveNow() {
@@ -476,6 +496,22 @@ export default function LaporanMingguan() {
                           </Button>
                         </a>
                       )}
+                                            {item.student.wa_ortu && (
+                        <a
+                          href={dailyReportWaLink(item)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0"
+                        >
+                          <Button
+                            variant="primary"
+                            className="!bg-[#25D366] hover:!bg-[#1da851] !text-white !text-xs !px-3 !py-2"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> Kirim WA
+                          </Button>
+                        </a>
+                      )}
+
                     </div>
                   </div>
 
