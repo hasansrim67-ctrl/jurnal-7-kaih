@@ -208,30 +208,84 @@ export default function LaporanMingguan() {
     });
   }, [students, reports, targetWeek]);
 
-  function ensureRecommendation(student: StudentRow, report: StoredReport | null): string {
+    function buildLiveScores(studentId: string, onlyDate?: string): { scores: Scores; total: number } {
+    const filtered = dailyEntries.filter(
+      (e) => e.student_id === studentId && (!onlyDate || e.entry_date === onlyDate)
+    );
+    const uniqueDaily = new Set<string>();
+    const raw: Scores = {};
+    for (const e of filtered) {
+      const key = `${e.habit_index}_${e.entry_date}`;
+      if (uniqueDaily.has(key)) continue;
+      uniqueDaily.add(key);
+      raw[String(e.habit_index)] = (raw[String(e.habit_index)] ?? 0) + 1;
+    }
+    const scores: Scores = {};
+    let total = 0;
+    HABITS.forEach((_, idx) => {
+      const val = Math.min(raw[String(idx + 1)] ?? 0, 7);
+      scores[String(idx + 1)] = val;
+      total += val;
+    });
+    return { scores, total };
+  }
+
+  function ensureRecommendation(student: StudentRow, report: StoredReport | null, onlyDate?: string): string {
     const existing = recommendations[student.id];
-    if (existing !== undefined) return existing;
-    if (!report) return '';
+    if (existing !== undefined && existing.trim() !== '') return existing;
+    if (report) {
+      return buildRecommendation({
+        studentName: student.nama_murid,
+        scores: report.scores,
+        total: report.total_score,
+      });
+    }
+    const live = buildLiveScores(student.id, onlyDate);
     return buildRecommendation({
       studentName: student.nama_murid,
-      scores: report.scores,
-      total: report.total_score,
+      scores: live.scores,
+      total: live.total,
     });
   }
 
-  function generateRecommendation(student: StudentRow, report: StoredReport | null) {
-    if (!report) {
-      setError('Laporan mingguan belum tersedia. Buat arsip mingguan terlebih dahulu.');
-      return;
+  function generateRecommendation(student: StudentRow, report: StoredReport | null, mode: 'harian' | 'mingguan' = 'mingguan') {
+    let text = '';
+    if (mode === 'harian') {
+      const liveDaily = buildLiveScores(student.id, monitorDate);
+      const scaledScores: Scores = {};
+      let scaledTotal = 0;
+      HABITS.forEach((_, idx) => {
+        const done = (liveDaily.scores[String(idx + 1)] ?? 0) > 0 ? 7 : 0;
+        scaledScores[String(idx + 1)] = done;
+        scaledTotal += done;
+      });
+      text = buildRecommendation({
+        studentName: student.nama_murid,
+        scores: scaledScores,
+        total: scaledTotal,
+      });
+    } else if (report) {
+      text = buildRecommendation({
+        studentName: student.nama_murid,
+        scores: report.scores,
+        total: report.total_score,
+      });
+    } else {
+      const liveWeekly = buildLiveScores(student.id);
+      text = buildRecommendation({
+        studentName: student.nama_murid,
+        scores: liveWeekly.scores,
+        total: liveWeekly.total,
+      });
     }
-    const text = buildRecommendation({
-      studentName: student.nama_murid,
-      scores: report.scores,
-      total: report.total_score,
-    });
+
     setRecommendations((prev) => ({ ...prev, [student.id]: text }));
-    setMessage(`Rekomendasi AI untuk ${student.nama_murid} telah dibuat. Anda dapat menyunting teksnya sebelum dicetak atau dikirim.`);
+    setError('');
+    setMessage(
+      `Rekomendasi AI (${mode === 'harian' ? `Harian ${monitorDate}` : 'Mingguan'}) untuk ${student.nama_murid} telah dibuat. Anda dapat menyunting teksnya.`
+    );
   }
+
 
   function printReport(student: StudentRow, report: StoredReport | null) {
     if (!teacherProfile) {
@@ -395,6 +449,14 @@ export default function LaporanMingguan() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                            <Button
+                        variant="secondary"
+                        onClick={() => generateRecommendation(item.student, rows.find((row) => row.student.id === item.student.id)?.report ?? null, 'harian')}
+                        className="!text-xs !px-3 !py-2"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Rekomendasi AI
+                      </Button>
+
                       <Button variant="secondary" onClick={() => printReport(item.student, rows.find((row) => row.student.id === item.student.id)?.report ?? null)} className="!text-xs !px-3 !py-2">
                         <Printer className="w-3.5 h-3.5" /> Cetak PDF
                       </Button>
@@ -475,6 +537,22 @@ export default function LaporanMingguan() {
                       })}
                     </div>
                   )}
+                                    {recommendations[item.student.id] !== undefined && (
+                    <div className="mt-3 pt-3 border-t border-slate-200/70">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Rekomendasi AI (dapat disunting)
+                      </p>
+                      <textarea
+                        rows={4}
+                        value={recommendations[item.student.id] ?? ''}
+                        onChange={(e) =>
+                          setRecommendations((prev) => ({ ...prev, [item.student.id]: e.target.value }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+                  )}
+
                 </div>
               );
             })}
