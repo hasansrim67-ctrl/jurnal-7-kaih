@@ -210,7 +210,7 @@ export default function LaporanMingguan() {
 
     function buildLiveScores(studentId: string, onlyDate?: string): { scores: Scores; total: number } {
     const filtered = dailyEntries.filter(
-      (e) => e.student_id === studentId && (!onlyDate || e.entry_date === onlyDate)
+      (e) => e.student_id === studentId && (!onlyDate || e.entry_date <= onlyDate)
     );
     const uniqueDaily = new Set<string>();
     const raw: Scores = {};
@@ -251,7 +251,8 @@ export default function LaporanMingguan() {
   function generateRecommendation(student: StudentRow, report: StoredReport | null, mode: 'harian' | 'mingguan' = 'mingguan') {
     let text = '';
     if (mode === 'harian') {
-      const liveWeekly = buildLiveScores(student.id);
+   const liveWeekly = buildLiveScores(student.id, monitorDate);
+
       text = buildRecommendation({
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
@@ -323,7 +324,7 @@ export default function LaporanMingguan() {
       item.groupedByHabit.length > 0
         ? item.groupedByHabit.map((g) => `✅ ${g.habitIndex}. ${g.habitName}`).join('\n')
         : '_Belum ada kegiatan yang dilaporkan pada tanggal ini._';
-    const liveWeekly = buildLiveScores(item.student.id);
+const liveWeekly = buildLiveScores(item.student.id, monitorDate);
     const recoText = ensureRecommendation(item.student, null);
     const waliName = teacherProfile?.nama_guru
       ? `\n\nHormat kami,\nWali Kelas ${item.student.kelas || teacherProfile.kelas || '-'}\n*${teacherProfile.nama_guru}*`
