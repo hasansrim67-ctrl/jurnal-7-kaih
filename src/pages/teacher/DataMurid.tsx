@@ -6,6 +6,7 @@ import { Users, Plus, Trash2, Pencil, Save, X, Copy, Check, ExternalLink } from 
 interface Student {
   id: string;
   nama_murid: string;
+  nisn: string;
   kelas: string;
   nama_madrasah: string;
   wa_ortu: string;
@@ -13,6 +14,7 @@ interface Student {
 
 interface Row {
   nama_murid: string;
+  nisn: string;
   kelas: string;
   nama_madrasah: string;
   wa_ortu: string;
@@ -23,7 +25,7 @@ interface TeacherRef {
   class_code: string;
 }
 
-const emptyRow: Row = { nama_murid: '', kelas: '', nama_madrasah: '', wa_ortu: '' };
+const emptyRow: Row = { nama_murid: '', nisn: '', kelas: '', nama_madrasah: '', wa_ortu: '' };
 
 export default function DataMurid() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -44,7 +46,7 @@ export default function DataMurid() {
     setLoading(true);
     const [tRes, sRes] = await Promise.all([
       supabase.from('teachers').select('id, class_code').order('created_at'),
-      supabase.from('students').select('id, nama_murid, kelas, nama_madrasah, wa_ortu').order('nama_murid'),
+      supabase.from('students').select('id, nama_murid, nisn, kelas, nama_madrasah, wa_ortu').order('nama_murid'),
     ]);
     if (tRes.error) setError(tRes.error.message);
     else {
@@ -87,6 +89,7 @@ export default function DataMurid() {
     const payload = valid.map((r) => ({
       teacher_id: teacherId,
       nama_murid: r.nama_murid.trim(),
+      nisn: r.nisn.replace(/[^0-9]/g, '').slice(0, 10),
       kelas: r.kelas.trim(),
       nama_madrasah: r.nama_madrasah.trim(),
       wa_ortu: r.wa_ortu.replace(/[^0-9]/g, ''),
@@ -114,9 +117,10 @@ export default function DataMurid() {
       setError('Nomor WA Orang Tua harus format angka diawali 62, contoh: 6281234567890.');
       return;
     }
+    const nisnClean = (editRow.nisn || '').replace(/[^0-9]/g, '').slice(0, 10);
     const { error: err } = await supabase
       .from('students')
-      .update({ ...editRow, wa_ortu: wa })
+      .update({ ...editRow, nisn: nisnClean, wa_ortu: wa })
       .eq('id', editingId);
     if (err) {
       setError(err.message);
@@ -149,7 +153,6 @@ export default function DataMurid() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
-
   return (
     <div className="space-y-6">
       {teachers.length > 0 && (
@@ -187,8 +190,9 @@ export default function DataMurid() {
         />
         <form onSubmit={handleSave} className="space-y-4">
           {rows.map((r, i) => (
-            <div key={i} className="grid sm:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-3 items-end p-3 rounded-xl bg-emerald-50/50 border border-emerald-100">
+            <div key={i} className="grid sm:grid-cols-[1.2fr_0.9fr_0.7fr_1fr_1fr_auto] gap-3 items-end p-3 rounded-xl bg-emerald-50/50 border border-emerald-100">
               <Input label={`Nama Murid ${i + 1}`} value={r.nama_murid} onChange={(v) => updateRow(i, 'nama_murid', v)} placeholder="Nama lengkap murid" />
+              <Input label="NISN" value={r.nisn} onChange={(v) => updateRow(i, 'nisn', v.replace(/[^0-9]/g, '').slice(0, 10))} placeholder="10 digit NISN" />
               <Input label="Kelas" value={r.kelas} onChange={(v) => updateRow(i, 'kelas', v)} placeholder="Contoh: 4A" />
               <Input label="Nama Madrasah" value={r.nama_madrasah} onChange={(v) => updateRow(i, 'nama_madrasah', v)} placeholder="MI/SD ..." />
               <Input label="No. WA Orang Tua" value={r.wa_ortu} onChange={(v) => updateRow(i, 'wa_ortu', v)} placeholder="6281234567890" hint="Format angka, awali 62" />
@@ -225,10 +229,11 @@ export default function DataMurid() {
       ) : (
         <Card className="overflow-x-auto">
           <SectionTitle icon={<Users className="w-5 h-5" />} title={`Daftar Murid (${students.length})`} />
-          <table className="w-full text-sm min-w-[640px]">
+          <table className="w-full text-sm min-w-[720px]">
             <thead>
               <tr className="text-left text-slate-500 border-b border-slate-200">
                 <th className="py-2.5 pr-3 font-semibold">Nama Murid</th>
+                <th className="py-2.5 pr-3 font-semibold">NISN</th>
                 <th className="py-2.5 pr-3 font-semibold">Kelas</th>
                 <th className="py-2.5 pr-3 font-semibold">Madrasah</th>
                 <th className="py-2.5 pr-3 font-semibold">No. WA Ortu</th>
@@ -239,13 +244,14 @@ export default function DataMurid() {
               {students.map((s) =>
                 editingId === s.id ? (
                   <tr key={s.id} className="border-b border-slate-100">
-                    <td colSpan={5} className="py-3">
-                      <form onSubmit={handleUpdate} className="grid sm:grid-cols-4 gap-3">
+                    <td colSpan={6} className="py-3">
+                      <form onSubmit={handleUpdate} className="grid sm:grid-cols-5 gap-3">
                         <Input label="Nama Murid" value={editRow.nama_murid} onChange={(v) => setEditRow({ ...editRow, nama_murid: v })} />
+                        <Input label="NISN" value={editRow.nisn || ''} onChange={(v) => setEditRow({ ...editRow, nisn: v.replace(/[^0-9]/g, '').slice(0, 10) })} />
                         <Input label="Kelas" value={editRow.kelas} onChange={(v) => setEditRow({ ...editRow, kelas: v })} />
                         <Input label="Madrasah" value={editRow.nama_madrasah} onChange={(v) => setEditRow({ ...editRow, nama_madrasah: v })} />
                         <Input label="No. WA Ortu" value={editRow.wa_ortu} onChange={(v) => setEditRow({ ...editRow, wa_ortu: v })} />
-                        <div className="sm:col-span-4 flex gap-2">
+                        <div className="sm:col-span-5 flex gap-2">
                           <Button type="submit">
                             <Save className="w-4 h-4" /> Simpan
                           </Button>
@@ -259,6 +265,7 @@ export default function DataMurid() {
                 ) : (
                   <tr key={s.id} className="border-b border-slate-100 hover:bg-emerald-50/40 transition">
                     <td className="py-3 pr-3 font-semibold text-slate-800">{s.nama_murid}</td>
+                    <td className="py-3 pr-3 text-slate-600">{s.nisn || '-'}</td>
                     <td className="py-3 pr-3 text-slate-600">{s.kelas || '-'}</td>
                     <td className="py-3 pr-3 text-slate-600">{s.nama_madrasah || '-'}</td>
                     <td className="py-3 pr-3 text-slate-600">{s.wa_ortu || '-'}</td>
@@ -267,7 +274,7 @@ export default function DataMurid() {
                         <button
                           onClick={() => {
                             setEditingId(s.id);
-                            setEditRow({ nama_murid: s.nama_murid, kelas: s.kelas, nama_madrasah: s.nama_madrasah, wa_ortu: s.wa_ortu });
+                            setEditRow({ nama_murid: s.nama_murid, nisn: s.nisn || '', kelas: s.kelas, nama_madrasah: s.nama_madrasah, wa_ortu: s.wa_ortu });
                           }}
                           className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
                           title="Edit"
