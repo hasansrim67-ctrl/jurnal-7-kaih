@@ -278,3 +278,49 @@ body {
     font-size: 8px;
   }
 }
+
+
+/* PAKSA TAMPIL KEDUA LOGO KOP SURAT & CETAK 1 HALAMAN PENUH */
+.print-kop-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+.print-kop-logo {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 68px !important;
+  height: 68px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm !important;
+  }
+  .print-kop-row {
+    display: flex !important;
+  }
+  .print-kop-logo,
+  img.print-kop-logo,
+  .printable-report img {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .printable-report {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+    height: auto !important;
+  }
+}
