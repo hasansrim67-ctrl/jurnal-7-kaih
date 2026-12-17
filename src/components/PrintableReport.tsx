@@ -31,43 +31,43 @@ export function PrintableReport({ data }: { data: PrintableReportData }) {
   return (
     <article className="printable-report">
       <style>{`
-        .kop-surat-container {
-          display: flex !important;
-          flex-direction: row !important;
-          align-items: center !important;
-          justify-content: space-between !important;
-          gap: 12px !important;
-          width: 100% !important;
-          padding-bottom: 8px !important;
-        }
-        .kop-surat-logo {
-          display: block !important;
-          visibility: visible !important;
-          opacity: 1 !important;
-          width: 68px !important;
-          height: 68px !important;
-          object-fit: contain !important;
-          flex-shrink: 0 !important;
-        }
         @media print {
-          .kop-surat-container {
-            display: flex !important;
+          @page {
+            size: A4 portrait;
+            margin: 10mm 12mm;
           }
-          .kop-surat-logo {
-            display: block !important;
-            visibility: visible !important;
-            opacity: 1 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
+          body, html {
+            height: auto !important;
+            overflow: visible !important;
+          }
+          .printable-report {
+            page-break-after: avoid !important;
+            break-after: avoid !important;
           }
         }
       `}</style>
 
-      <header className="kop-surat-container">
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          width: '100%',
+          paddingBottom: '8px',
+        }}
+      >
         <img
           src={lambangTikep}
           alt="Lambang Kota Tidore Kepulauan"
-          className="kop-surat-logo"
+          style={{
+            display: 'block',
+            width: '68px',
+            height: '68px',
+            objectFit: 'contain',
+            flexShrink: 0,
+          }}
         />
 
         <div className="print-report-heading" style={{ flex: 1, textAlign: 'center' }}>
@@ -80,9 +80,15 @@ export function PrintableReport({ data }: { data: PrintableReportData }) {
         <img
           src={lambangTutwuri}
           alt="Lambang Tut Wuri Handayani"
-          className="kop-surat-logo"
+          style={{
+            display: 'block',
+            width: '68px',
+            height: '68px',
+            objectFit: 'contain',
+            flexShrink: 0,
+          }}
         />
-      </header>
+      </div>
 
       <div className="print-report-rule" />
       <h1 className="print-report-title">LAPORAN JURNAL PEMANTAUAN TUJUH KEBIASAAN ANAK INDONESIA HEBAT</h1>
