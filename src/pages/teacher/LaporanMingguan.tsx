@@ -301,7 +301,8 @@ export default function LaporanMingguan() {
       recommendation: ensureRecommendation(student, report),
     };
     setPrintTarget(target);
-    requestAnimationFrame(() => window.print());
+       setTimeout(() => window.print(), 350);
+
   }
 
   function reminderWaLink(s: StudentRow, habitsDone: number): string {
