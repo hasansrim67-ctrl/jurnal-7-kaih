@@ -106,7 +106,9 @@ export default function AbsenKartuQR() {
       currentMode === 'masuk'
         ? `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu saat ini sudah berada di Sekolah pada pukul ${jam}. Terima kasih.`
         : `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu sudah pulang dari sekolah pada pukul ${jam}. Terima kasih.`;
-    return `https://wa.me{student.wa_ortu}?text=${encodeURIComponent(pesan)}`;
+const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
+return `https://wa.me{cleanWa}?text=${encodeURIComponent(pesan)}`;
+
   }
 
   async function startScanner() {
