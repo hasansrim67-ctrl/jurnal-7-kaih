@@ -1,10 +1,15 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Card, SectionTitle, Alert, Spinner, EmptyState, Button } from '@/components/ui';
-import { BarChart3, MessageCircle, Lock, CheckCircle2, Users, CalendarCheck, AlertCircle, Bell, RotateCcw, Eye, X } from 'lucide-react';
+import { BarChart3, MessageCircle, Lock, CheckCircle2, Users, CalendarCheck, AlertCircle, Bell, RotateCcw, Eye, X, Printer, Sparkles } from 'lucide-react';
 import { HABITS, currentWeekStart, todayJakarta, isPastWeeklyReset, weekRangeLabel, addDays } from '@/lib/weeks';
 import { buildNarrative } from '@/lib/reportGenerator';
+import { buildRecommendation } from '@/lib/recommendation';
 import type { Scores } from '@/lib/reportGenerator';
+import { PrintableReport } from '@/components/PrintableReport';
+import type { PrintableReportData } from '@/components/PrintableReport';
+import { createTeacherQrCodes } from '@/lib/qr';
+import type { TeacherProfile } from '@/lib/teacherProfile';
 
 interface StudentRow {
   id: string;
@@ -51,6 +56,10 @@ export default function LaporanMingguan() {
   const [archiving, setArchiving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
+  const [teacherQrCodes, setTeacherQrCodes] = useState<{ guru: string; kepala: string } | null>(null);
+  const [printTarget, setPrintTarget] = useState<PrintableReportData | null>(null);
+  const [recommendations, setRecommendations] = useState<Record<string, string>>({});
 
   const isReady = isPastWeeklyReset();
   const thisWeek = currentWeekStart();
@@ -59,7 +68,7 @@ export default function LaporanMingguan() {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    const [sRes, rRes, eRes] = await Promise.all([
+    const [sRes, rRes, eRes, tRes] = await Promise.all([
       supabase.from('students').select('id, nama_murid, kelas, nama_madrasah, wa_ortu, teacher_id'),
       supabase.from('weekly_reports').select('id, student_id, week_start, scores, total_score, narrative'),
       supabase
@@ -67,6 +76,10 @@ export default function LaporanMingguan() {
         .select('id, student_id, habit_index, photo_path, entry_date')
         .gte('entry_date', thisWeek)
         .lt('entry_date', addDays(thisWeek, 7)),
+      supabase
+        .from('teachers')
+        .select('id, nama_madrasah, alamat_sekolah, kelas, nama_guru, nip, nama_kepala_sekolah, nip_kepala_sekolah, class_code')
+        .maybeSingle(),
     ]);
     if (sRes.error) setError(sRes.error.message);
     else setStudents(sRes.data ?? []);
@@ -74,6 +87,8 @@ export default function LaporanMingguan() {
     else setReports(rRes.data ?? []);
     if (eRes.error) setError(eRes.error.message);
     else setDailyEntries(eRes.data ?? []);
+    if (tRes.error) setError(tRes.error.message);
+    else setTeacherProfile(tRes.data as TeacherProfile | null);
     setLoading(false);
   }, [thisWeek]);
 
@@ -102,6 +117,30 @@ export default function LaporanMingguan() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dailyEntries, monitorDate]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!teacherProfile) {
+      setTeacherQrCodes(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+    createTeacherQrCodes(teacherProfile).then((codes) => {
+      if (!cancelled) setTeacherQrCodes(codes);
+    }).catch(() => {
+      if (!cancelled) setError('QR-Code tanda tangan belum dapat dibuat.');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherProfile]);
+
+  useEffect(() => {
+    const clearPrintTarget = () => setPrintTarget(null);
+    window.addEventListener('afterprint', clearPrintTarget);
+    return () => window.removeEventListener('afterprint', clearPrintTarget);
+  }, []);
 
   async function handleResetHabitPhotos(student: StudentRow, habitIndex: number) {
     const habitName = HABITS[habitIndex - 1] ?? `Kebiasaan ${habitIndex}`;
@@ -169,18 +208,62 @@ export default function LaporanMingguan() {
     });
   }, [students, reports, targetWeek]);
 
+  function ensureRecommendation(student: StudentRow, report: StoredReport | null): string {
+    const existing = recommendations[student.id];
+    if (existing !== undefined) return existing;
+    if (!report) return '';
+    return buildRecommendation({
+      studentName: student.nama_murid,
+      scores: report.scores,
+      total: report.total_score,
+    });
+  }
+
+  function generateRecommendation(student: StudentRow, report: StoredReport | null) {
+    if (!report) {
+      setError('Laporan mingguan belum tersedia. Buat arsip mingguan terlebih dahulu.');
+      return;
+    }
+    const text = buildRecommendation({
+      studentName: student.nama_murid,
+      scores: report.scores,
+      total: report.total_score,
+    });
+    setRecommendations((prev) => ({ ...prev, [student.id]: text }));
+    setMessage(`Rekomendasi AI untuk ${student.nama_murid} telah dibuat. Anda dapat menyunting teksnya sebelum dicetak atau dikirim.`);
+  }
+
+  function printReport(student: StudentRow, report: StoredReport | null) {
+    if (!teacherProfile) {
+      setError('Profil Wali Kelas belum diisi. Lengkapi Data Guru terlebih dahulu.');
+      return;
+    }
+    const target: PrintableReportData = {
+      profile: teacherProfile,
+      qrCodes: teacherQrCodes,
+      student,
+      report,
+      dailyDate: monitorDate,
+      recommendation: ensureRecommendation(student, report),
+    };
+    setPrintTarget(target);
+    requestAnimationFrame(() => window.print());
+  }
+
   function reminderWaLink(s: StudentRow, habitsDone: number): string {
     const statusText =
       habitsDone === 0
         ? `belum mengirimkan foto kegiatan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) untuk tanggal ${monitorDate}`
         : `baru melaporkan ${habitsDone} dari 7 kebiasaan (7 KAIH) untuk tanggal ${monitorDate}`;
     const text = `Assalamu'alaikum Bapak/Ibu Orang Tua dari *${s.nama_murid}* (Kelas ${s.kelas || '-'}).\n\nMengingatkan dengan hormat, ananda ${statusText}. Mohon berkenan mendampingi ananda untuk memotret dan mengirim laporan kegiatannya hari ini. Terima kasih.`;
-    return `https://wa.me{s.wa_ortu}?text=${encodeURIComponent(text)}`;
+    return `https://wa.me/${s.wa_ortu}?text=${encodeURIComponent(text)}`;
   }
 
   function waLink(row: RowView): string {
-    const text = `*Laporan Mingguan 7 KAIH*\n${row.student.nama_murid} — Minggu ${weekRangeLabel(targetWeek)}\n\n${row.report?.narrative ?? ''}`;
-    return `https://wa.me{row.student.wa_ortu}?text=${encodeURIComponent(text)}`;
+    const reco = ensureRecommendation(row.student, row.report);
+    const recoText = reco ? `\n*Rekomendasi Pembinaan:*\n${reco}` : '';
+    const text = `*Laporan Mingguan 7 KAIH*\n${row.student.nama_murid} — Minggu ${weekRangeLabel(targetWeek)}\n\n${row.report?.narrative ?? ''}${recoText}`;
+    return `https://wa.me/${row.student.wa_ortu}?text=${encodeURIComponent(text)}`;
   }
 
   async function archiveNow() {
@@ -311,21 +394,26 @@ export default function LaporanMingguan() {
                       </p>
                     </div>
 
-                    {!isComplete && item.student.wa_ortu && (
-                      <a
-                        href={reminderWaLink(item.student, item.habitsCompleted)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="shrink-0"
-                      >
-                        <Button
-                          variant="secondary"
-                          className="!bg-amber-500 hover:!bg-amber-600 !text-white !border-0 !text-xs !px-3 !py-2"
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Button variant="secondary" onClick={() => printReport(item.student, rows.find((row) => row.student.id === item.student.id)?.report ?? null)} className="!text-xs !px-3 !py-2">
+                        <Printer className="w-3.5 h-3.5" /> Cetak PDF
+                      </Button>
+                      {!isComplete && item.student.wa_ortu && (
+                        <a
+                          href={reminderWaLink(item.student, item.habitsCompleted)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0"
                         >
-                          <Bell className="w-3.5 h-3.5" /> Ingatkan via WA
-                        </Button>
-                      </a>
-                    )}
+                          <Button
+                            variant="secondary"
+                            className="!bg-amber-500 hover:!bg-amber-600 !text-white !border-0 !text-xs !px-3 !py-2"
+                          >
+                            <Bell className="w-3.5 h-3.5" /> Ingatkan via WA
+                          </Button>
+                        </a>
+                      )}
+                    </div>
                   </div>
 
                   {item.groupedByHabit.length > 0 && (
@@ -433,13 +521,25 @@ export default function LaporanMingguan() {
                       Kelas {row.student.kelas || '-'} · Total {row.report?.total_score ?? 0}/49
                     </p>
                   </div>
-                  {row.report && !row.missingWa && (
-                    <a href={waLink(row)} target="_blank" rel="noopener noreferrer" className="shrink-0">
-                      <Button variant="primary" className="!bg-[#25D366] hover:!bg-[#1da851] !text-white">
-                        <MessageCircle className="w-4 h-4" /> Kirim ke WA Orang Tua
-                      </Button>
-                    </a>
-                  )}
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    {row.report && (
+                      <>
+                        <Button variant="secondary" onClick={() => generateRecommendation(row.student, row.report)} className="!text-xs">
+                          <Sparkles className="w-4 h-4" /> Rekomendasi AI
+                        </Button>
+                        <Button variant="secondary" onClick={() => printReport(row.student, row.report)} className="!text-xs">
+                          <Printer className="w-4 h-4" /> Cetak PDF
+                        </Button>
+                      </>
+                    )}
+                    {row.report && !row.missingWa && (
+                      <a href={waLink(row)} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                        <Button variant="primary" className="!bg-[#25D366] hover:!bg-[#1da851] !text-white">
+                          <MessageCircle className="w-4 h-4" /> Kirim ke WA Orang Tua
+                        </Button>
+                      </a>
+                    )}
+                  </div>
                 </div>
                 {row.report && (
                   <div className="mt-3">
@@ -460,6 +560,20 @@ export default function LaporanMingguan() {
                     <p className="text-xs text-slate-600 bg-white rounded-lg p-3 border border-emerald-100 whitespace-pre-line">
                       {row.report.narrative}
                     </p>
+                    <div className="mt-3">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Rekomendasi AI (dapat disunting)
+                      </p>
+                      <textarea
+                        rows={5}
+                        value={recommendations[row.student.id] ?? ''}
+                        onChange={(e) =>
+                          setRecommendations((prev) => ({ ...prev, [row.student.id]: e.target.value }))
+                        }
+                        placeholder="Klik tombol Rekomendasi AI untuk membuat saran pembinaan, lalu sunting di sini bila perlu."
+                        className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -467,6 +581,8 @@ export default function LaporanMingguan() {
           </div>
         )}
       </Card>
+
+      {printTarget && <PrintableReport data={printTarget} />}
 
       {previewPhoto && (
         <div
