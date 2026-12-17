@@ -5,9 +5,10 @@ import { Spinner } from '@/components/ui';
 import DataGuru from '@/pages/teacher/DataGuru';
 import DataMurid from '@/pages/teacher/DataMurid';
 import LaporanMingguan from '@/pages/teacher/LaporanMingguan';
-import { Users, UserSquare2, BarChart3, LogOut } from 'lucide-react';
+import AbsenKartuQR from '@/pages/teacher/AbsenKartuQR';
+import { Users, UserSquare2, BarChart3, QrCode, LogOut } from 'lucide-react';
 
-type Tab = 'guru' | 'murid' | 'laporan';
+type Tab = 'guru' | 'murid' | 'laporan' | 'absen';
 
 export default function Dashboard() {
   const { session, loading } = useAuth();
@@ -29,6 +30,7 @@ export default function Dashboard() {
     { id: 'guru', label: 'Data Guru', icon: <UserSquare2 className="w-4 h-4" /> },
     { id: 'murid', label: 'Data Murid', icon: <Users className="w-4 h-4" /> },
     { id: 'laporan', label: 'Laporan Mingguan & Harian', icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'absen', label: 'Kartu & Absen QR', icon: <QrCode className="w-4 h-4" /> },
   ];
 
   return (
@@ -96,6 +98,7 @@ export default function Dashboard() {
         {tab === 'guru' && <DataGuru />}
         {tab === 'murid' && <DataMurid />}
         {tab === 'laporan' && <LaporanMingguan />}
+        {tab === 'absen' && <AbsenKartuQR />}
       </main>
     </div>
   );
