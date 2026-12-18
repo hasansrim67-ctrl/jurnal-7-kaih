@@ -1218,7 +1218,7 @@ export default function AbsenKartuQR() {
                 </div>
               </div>
               </div>
-            </div>
+  
           </Card>
         </div>
       )}
