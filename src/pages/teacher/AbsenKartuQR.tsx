@@ -627,7 +627,8 @@ export default function AbsenKartuQR() {
                 }
               `}</style>
               <div className="grid-kartu-pelajar">
-                {students.map((s, index) => (
+               {students.map((s) => (
+
                   <div
                     key={s.id}
                     style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
@@ -647,26 +648,38 @@ export default function AbsenKartuQR() {
                     <p className="text-center font-bold text-[9px] underline mb-1.5">KARTU PELAJAR &amp; ABSENSI QR</p>
 
                     <div className="flex items-center justify-between gap-2">
-                      <table className="text-[8.5px] leading-snug">
-                        <tbody>
-                          <tr>
-                            <td className="pr-1.5 font-semibold whitespace-nowrap">No. Urut</td>
-                            <td>: {index + 1}</td>
-                          </tr>
-                          <tr>
-                            <td className="pr-1.5 font-semibold whitespace-nowrap">Nama Murid</td>
-                            <td className="font-bold">: {s.nama_murid}</td>
-                          </tr>
-                          <tr>
-                            <td className="pr-1.5 font-semibold whitespace-nowrap">Kelas</td>
-                            <td>: {s.kelas || profile?.kelas || '-'}</td>
-                          </tr>
-                          <tr>
-                            <td className="pr-1.5 font-semibold whitespace-nowrap">ID Kartu</td>
-                            <td>: {s.id.slice(0, 8).toUpperCase()}</td>
-                          </tr>
-                        </tbody>
-                      </table>
+                                    {(() => {
+                        let extra: { ttl?: string; nisn?: string } = {};
+                        try {
+                          const raw = localStorage.getItem('kaih_murid_extra_v1');
+                          if (raw) extra = JSON.parse(raw)[s.id] || {};
+                        } catch {
+                          extra = {};
+                        }
+                        return (
+                          <table className="text-[8.5px] leading-snug">
+                            <tbody>
+                              <tr>
+                                <td className="pr-1.5 font-semibold whitespace-nowrap">Nama Murid</td>
+                                <td className="font-bold">: {s.nama_murid}</td>
+                              </tr>
+                              <tr>
+                                <td className="pr-1.5 font-semibold whitespace-nowrap">TTL</td>
+                                <td>: {extra.ttl || '-'}</td>
+                              </tr>
+                              <tr>
+                                <td className="pr-1.5 font-semibold whitespace-nowrap">NISN</td>
+                                <td>: {extra.nisn || '-'}</td>
+                              </tr>
+                              <tr>
+                                <td className="pr-1.5 font-semibold whitespace-nowrap">Kelas</td>
+                                <td>: {s.kelas || profile?.kelas || '-'}</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        );
+                      })()}
+
 
                       <div className="flex flex-col items-center shrink-0">
                         {qrMap[s.id] && (
