@@ -144,6 +144,8 @@ export default function AbsenKartuQR() {
   const [students, setStudents] = useState<StudentCardRow[]>([]);
   const [profile, setProfile] = useState<TeacherProfile | null>(null);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
+    const [qrTtd, setQrTtd] = useState<{ kepsek: string; guru: string }>({ kepsek: '', guru: '' });
+
   const [logos, setLogos] = useState({ tikep: '/LAMBANG_TIKEP.png', tutwuri: '/Tutwuri.png' });
   const [loading, setLoading] = useState(true);
 
@@ -202,10 +204,22 @@ export default function AbsenKartuQR() {
       for (const s of list) {
         generated[s.id] = await QRCode.toDataURL(s.id, { width: 160, margin: 1 });
       }
+           const tData = tRes.data as TeacherProfile | null;
+      const sekolahLabel = tData?.nama_madrasah || list[0]?.nama_madrasah || 'SD NEGERI 2 INDONESIANA';
+      const teksQrKepsek = `SAH - Dokumen Rekap Absensi ${sekolahLabel}\nDisahkan oleh Kepala Sekolah:\n${tData?.nama_kepala_sekolah || '-'}\nNIP. ${tData?.nip_kepala_sekolah || '-'}`;
+      const teksQrGuru = `SAH - Dokumen Rekap Absensi Kelas ${tData?.kelas || '-'}\nWali Kelas:\n${tData?.nama_guru || '-'}\nNIP. ${tData?.nip || '-'}`;
+
+      const [qrKepsekUrl, qrGuruUrl] = await Promise.all([
+        QRCode.toDataURL(teksQrKepsek, { width: 140, margin: 1 }),
+        QRCode.toDataURL(teksQrGuru, { width: 140, margin: 1 }),
+      ]);
+
       if (active) {
         setQrMap(generated);
+        setQrTtd({ kepsek: qrKepsekUrl, guru: qrGuruUrl });
         setLoading(false);
       }
+
     })();
     return () => {
       active = false;
@@ -1171,20 +1185,38 @@ export default function AbsenKartuQR() {
                   </p>
                 </div>
               </div>
-
-              <div className="mt-6 grid grid-cols-2 gap-8 text-xs text-center" style={{ breakInside: 'avoid' }}>
-                <div>
+              <div className="mt-4 grid grid-cols-2 gap-8 text-xs text-center" style={{ breakInside: 'avoid' }}>
+                <div className="flex flex-col items-center">
                   <p>Mengetahui,</p>
                   <p>Kepala Sekolah</p>
-                  <p className="font-bold underline mt-14">{profile?.nama_kepala_sekolah || '........................................'}</p>
+                  {qrTtd.kepsek ? (
+                    <img
+                      src={qrTtd.kepsek}
+                      alt="QR Tanda Tangan Kepala Sekolah"
+                      className="w-16 h-16 my-1.5 border border-slate-300 p-0.5 bg-white"
+                    />
+                  ) : (
+                    <div className="h-14" />
+                  )}
+                  <p className="font-bold underline">{profile?.nama_kepala_sekolah || '........................................'}</p>
                   <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
                 </div>
-                <div>
+                <div className="flex flex-col items-center">
                   <p>Tidore, {formatDateID(todayStr)}</p>
                   <p>Guru / Wali Kelas</p>
-                  <p className="font-bold underline mt-14">{profile?.nama_guru || '........................................'}</p>
+                  {qrTtd.guru ? (
+                    <img
+                      src={qrTtd.guru}
+                      alt="QR Tanda Tangan Guru Kelas"
+                      className="w-16 h-16 my-1.5 border border-slate-300 p-0.5 bg-white"
+                    />
+                  ) : (
+                    <div className="h-14" />
+                  )}
+                  <p className="font-bold underline">{profile?.nama_guru || '........................................'}</p>
                   <p>NIP. {profile?.nip || '-'}</p>
                 </div>
+              </div>
               </div>
             </div>
           </Card>
