@@ -1,9 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import QRCode from 'qrcode';
 import { supabase } from '@/lib/supabase';
 import { Card, SectionTitle, Alert, Spinner, EmptyState, Button } from '@/components/ui';
-import { QrCode, Printer, Camera, CameraOff, CheckCircle2, Sun, Moon, MessageCircle, Users } from 'lucide-react';
+import {
+  QrCode,
+  Printer,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  Sun,
+  Moon,
+  MessageCircle,
+  Users,
+  ClipboardList,
+  CalendarOff,
+  Plus,
+  Trash2,
+  Download,
+  Upload,
+} from 'lucide-react';
 import { formatDateID, todayJakarta } from '@/lib/weeks';
 import type { TeacherProfile } from '@/lib/teacherProfile';
 
@@ -16,6 +32,89 @@ interface StudentCardRow {
 }
 
 type AbsenMode = 'masuk' | 'pulang';
+type StatusAbsen = 'H' | 'S' | 'I';
+
+interface CatatanAbsen {
+  status: StatusAbsen;
+  jamMasuk?: string;
+  jamPulang?: string;
+}
+
+interface HariLiburItem {
+  id: string;
+  tanggalMulai: string;
+  tanggalSelesai: string;
+  jenis: 'Libur Semester' | 'Libur Fakultatif' | 'Libur Lainnya';
+  keterangan: string;
+}
+
+const LIBUR_NASIONAL_ID: Record<string, string> = {
+  '2025-01-01': 'Tahun Baru Masehi',
+  '2025-01-27': 'Isra Mikraj',
+  '2025-01-29': 'Tahun Baru Imlek',
+  '2025-03-29': 'Hari Suci Nyepi',
+  '2025-03-31': 'Idul Fitri',
+  '2025-04-01': 'Idul Fitri',
+  '2025-04-18': 'Wafat Yesus Kristus',
+  '2025-05-01': 'Hari Buruh Internasional',
+  '2025-05-12': 'Hari Raya Waisak',
+  '2025-05-29': 'Kenaikan Yesus Kristus',
+  '2025-06-01': 'Hari Lahir Pancasila',
+  '2025-06-06': 'Idul Adha',
+  '2025-06-27': 'Tahun Baru Islam',
+  '2025-08-17': 'Hari Kemerdekaan RI',
+  '2025-09-05': 'Maulid Nabi Muhammad SAW',
+  '2025-12-25': 'Hari Raya Natal',
+  '2026-01-01': 'Tahun Baru Masehi',
+  '2026-01-16': 'Isra Mikraj',
+  '2026-02-17': 'Tahun Baru Imlek',
+  '2026-03-19': 'Hari Suci Nyepi',
+  '2026-03-20': 'Idul Fitri',
+  '2026-03-21': 'Idul Fitri',
+  '2026-04-03': 'Wafat Yesus Kristus',
+  '2026-05-01': 'Hari Buruh Internasional',
+  '2026-05-14': 'Kenaikan Yesus Kristus',
+  '2026-05-27': 'Idul Adha',
+  '2026-05-31': 'Hari Raya Waisak',
+  '2026-06-01': 'Hari Lahir Pancasila',
+  '2026-06-16': 'Tahun Baru Islam',
+  '2026-08-17': 'Hari Kemerdekaan RI',
+  '2026-08-25': 'Maulid Nabi Muhammad SAW',
+  '2026-12-25': 'Hari Raya Natal',
+  '2027-01-01': 'Tahun Baru Masehi',
+  '2027-01-05': 'Isra Mikraj',
+  '2027-02-06': 'Tahun Baru Imlek',
+  '2027-03-08': 'Hari Suci Nyepi',
+  '2027-03-10': 'Idul Fitri',
+  '2027-03-11': 'Idul Fitri',
+  '2027-03-26': 'Wafat Yesus Kristus',
+  '2027-05-01': 'Hari Buruh Internasional',
+  '2027-05-06': 'Kenaikan Yesus Kristus',
+  '2027-05-17': 'Idul Adha',
+  '2027-05-20': 'Hari Raya Waisak',
+  '2027-06-01': 'Hari Lahir Pancasila',
+  '2027-06-06': 'Tahun Baru Islam',
+  '2027-08-17': 'Hari Kemerdekaan RI',
+  '2027-08-15': 'Maulid Nabi Muhammad SAW',
+  '2027-12-25': 'Hari Raya Natal',
+};
+
+const NAMA_BULAN = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const NAMA_HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
 async function toDataUrl(url: string): Promise<string> {
   const res = await fetch(url);
@@ -36,8 +135,12 @@ function jamSekarangWita(): string {
   }).format(new Date());
 }
 
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : `${n}`;
+}
+
 export default function AbsenKartuQR() {
-  const [subTab, setSubTab] = useState<'scan' | 'kartu'>('scan');
+  const [subTab, setSubTab] = useState<'scan' | 'kartu' | 'rekap'>('scan');
   const [students, setStudents] = useState<StudentCardRow[]>([]);
   const [profile, setProfile] = useState<TeacherProfile | null>(null);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
@@ -54,9 +157,27 @@ export default function AbsenKartuQR() {
     waUrl: string;
   } | null>(null);
 
+  const todayStr = todayJakarta();
+  const [rekapMode, setRekapMode] = useState<'bulanan' | 'harian'>('bulanan');
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [selectedMonth, setSelectedMonth] = useState<number>(() => Number(todayStr.slice(5, 7)));
+  const [selectedYear, setSelectedYear] = useState<number>(() => Number(todayStr.slice(0, 4)));
+
+  const [absenMap, setAbsenMap] = useState<Record<string, Record<string, CatatanAbsen>>>({});
+  const [liburList, setLiburList] = useState<HariLiburItem[]>([]);
+  const [showLiburForm, setShowLiburForm] = useState(false);
+  const [liburMulai, setLiburMulai] = useState(todayStr);
+  const [liburSelesai, setLiburSelesai] = useState(todayStr);
+  const [liburJenis, setLiburJenis] = useState<'Libur Semester' | 'Libur Fakultatif' | 'Libur Lainnya'>('Libur Semester');
+  const [liburKet, setLiburKet] = useState('');
+  const [notifRekap, setNotifRekap] = useState('');
+
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const cooldownRef = useRef<string>('');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const storageKeyAbsen = useMemo(() => `kaih_absensi_v1_${profile?.id || 'default'}`, [profile?.id]);
+  const storageKeyLibur = useMemo(() => `kaih_hari_libur_v1_${profile?.id || 'default'}`, [profile?.id]);
   useEffect(() => {
     let active = true;
     (async () => {
@@ -92,6 +213,66 @@ export default function AbsenKartuQR() {
   }, []);
 
   useEffect(() => {
+    try {
+      const savedAbsen = localStorage.getItem(storageKeyAbsen);
+      if (savedAbsen) setAbsenMap(JSON.parse(savedAbsen));
+      const savedLibur = localStorage.getItem(storageKeyLibur);
+      if (savedLibur) setLiburList(JSON.parse(savedLibur));
+    } catch {
+      // Abaikan
+    }
+  }, [storageKeyAbsen, storageKeyLibur]);
+
+  function simpanAbsenKeStorage(nextData: Record<string, Record<string, CatatanAbsen>>) {
+    setAbsenMap(nextData);
+    try {
+      localStorage.setItem(storageKeyAbsen, JSON.stringify(nextData));
+    } catch {
+      // Abaikan
+    }
+  }
+
+  function simpanLiburKeStorage(nextLibur: HariLiburItem[]) {
+    setLiburList(nextLibur);
+    try {
+      localStorage.setItem(storageKeyLibur, JSON.stringify(nextLibur));
+    } catch {
+      // Abaikan
+    }
+  }
+
+  function catatScanOtomatis(studentId: string, currentMode: AbsenMode, jam: string) {
+    const tgl = todayJakarta();
+    const prevTgl = absenMap[tgl] ?? {};
+    const prevStudent = prevTgl[studentId];
+
+    const updatedStudent: CatatanAbsen =
+      currentMode === 'masuk'
+        ? { status: 'H', jamMasuk: jam, jamPulang: prevStudent?.jamPulang }
+        : { status: prevStudent?.status || 'H', jamMasuk: prevStudent?.jamMasuk, jamPulang: jam };
+
+    simpanAbsenKeStorage({
+      ...absenMap,
+      [tgl]: { ...prevTgl, [studentId]: updatedStudent },
+    });
+  }
+
+  function ubahStatusManual(tanggal: string, studentId: string, statusBaru: StatusAbsen | 'CLEAR') {
+    const prevTgl = { ...(absenMap[tanggal] ?? {}) };
+    if (statusBaru === 'CLEAR') {
+      delete prevTgl[studentId];
+    } else {
+      const existing = prevTgl[studentId];
+      prevTgl[studentId] = {
+        status: statusBaru,
+        jamMasuk: statusBaru === 'H' ? existing?.jamMasuk || '-' : undefined,
+        jamPulang: statusBaru === 'H' ? existing?.jamPulang : undefined,
+      };
+    }
+    simpanAbsenKeStorage({ ...absenMap, [tanggal]: prevTgl });
+  }
+
+  useEffect(() => {
     return () => {
       if (scannerRef.current) {
         scannerRef.current.stop().catch(() => {});
@@ -106,19 +287,15 @@ export default function AbsenKartuQR() {
       currentMode === 'masuk'
         ? `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu saat ini sudah berada di Sekolah pada pukul ${jam}. Terima kasih.`
         : `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu sudah pulang dari sekolah pada pukul ${jam}. Terima kasih.`;
-const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
+    const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(pesan)].join('/');
-
   }
-
   async function startScanner() {
     setScanError('');
     try {
       const html5Qr = new Html5Qrcode('qr-reader-box', {
         verbose: false,
-        experimentalFeatures: {
-          useBarCodeDetectorIfSupported: true,
-        },
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
       });
       scannerRef.current = html5Qr;
       setScanning(true);
@@ -152,6 +329,8 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
           }, 4000);
 
           const jam = jamSekarangWita();
+          catatScanOtomatis(matched.id, mode, jam);
+
           const waUrl = matched.wa_ortu ? buildWaUrl(matched, mode, jam) : '';
           setScanError('');
           setLastScan({ student: matched, mode, jam, waUrl });
@@ -179,11 +358,116 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
     }
     setScanning(false);
   }
+
+  function cekStatusHari(tanggalStr: string): { isLibur: boolean; alasan: string; isMinggu: boolean } {
+    const [y, m, d] = tanggalStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    if (dt.getDay() === 0) return { isLibur: true, alasan: 'Hari Minggu', isMinggu: true };
+    if (LIBUR_NASIONAL_ID[tanggalStr]) {
+      return { isLibur: true, alasan: `Libur Nasional: ${LIBUR_NASIONAL_ID[tanggalStr]}`, isMinggu: false };
+    }
+    for (const item of liburList) {
+      if (tanggalStr >= item.tanggalMulai && tanggalStr <= item.tanggalSelesai) {
+        return { isLibur: true, alasan: `${item.jenis}: ${item.keterangan}`, isMinggu: false };
+      }
+    }
+    return { isLibur: false, alasan: '', isMinggu: false };
+  }
+
+  const dataBulanIni = useMemo(() => {
+    const jumlahHari = new Date(selectedYear, selectedMonth, 0).getDate();
+    const daftarTanggal: {
+      tglNum: number;
+      tanggalStr: string;
+      hariSingkat: string;
+      isLibur: boolean;
+      isMinggu: boolean;
+      alasan: string;
+      sudahLewatAtauHariIni: boolean;
+    }[] = [];
+
+    let hariEfektif = 0;
+    let totalLibur = 0;
+
+    for (let d = 1; d <= jumlahHari; d++) {
+      const tanggalStr = `${selectedYear}-${pad2(selectedMonth)}-${pad2(d)}`;
+      const dt = new Date(selectedYear, selectedMonth - 1, d);
+      const infoLibur = cekStatusHari(tanggalStr);
+      if (infoLibur.isLibur) totalLibur++;
+      else hariEfektif++;
+
+      daftarTanggal.push({
+        tglNum: d,
+        tanggalStr,
+        hariSingkat: NAMA_HARI_SINGKAT[dt.getDay()],
+        isLibur: infoLibur.isLibur,
+        isMinggu: infoLibur.isMinggu,
+        alasan: infoLibur.alasan,
+        sudahLewatAtauHariIni: tanggalStr <= todayStr,
+      });
+    }
+
+    return { jumlahHari, daftarTanggal, hariEfektif, totalLibur };
+  }, [selectedYear, selectedMonth, liburList, todayStr]);
+
+  function tambahHariLibur() {
+    if (!liburMulai || !liburSelesai) return;
+    const mulai = liburMulai <= liburSelesai ? liburMulai : liburSelesai;
+    const selesai = liburMulai <= liburSelesai ? liburSelesai : liburMulai;
+    const baru: HariLiburItem = {
+      id: `${Date.now()}`,
+      tanggalMulai: mulai,
+      tanggalSelesai: selesai,
+      jenis: liburJenis,
+      keterangan: liburKet.trim() || liburJenis,
+    };
+    simpanLiburKeStorage([baru, ...liburList]);
+    setLiburKet('');
+    setShowLiburForm(false);
+    setNotifRekap('Jadwal libur berhasil ditambahkan dan hari efektif otomatis diperbarui.');
+    setTimeout(() => setNotifRekap(''), 4000);
+  }
+
+  function hapusHariLibur(id: string) {
+    simpanLiburKeStorage(liburList.filter((item) => item.id !== id));
+  }
+
+  function exportBackupJson() {
+    const payload = { aplikasi: 'Jurnal 7 KAIH - Rekap Absensi', exportedAt: new Date().toISOString(), absenMap, liburList };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Backup_Absensi_7KAIH_${todayStr}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function importBackupJson(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (parsed.absenMap) simpanAbsenKeStorage(parsed.absenMap);
+        if (parsed.liburList) simpanLiburKeStorage(parsed.liburList);
+        setNotifRekap('Data cadangan absensi berhasil dipulihkan!');
+        setTimeout(() => setNotifRekap(''), 4000);
+      } catch {
+        setNotifRekap('File cadangan tidak valid.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
   if (loading) return <Spinner />;
 
+  const statusHariTerpilih = cekStatusHari(selectedDate);
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 print:hidden">
         <Button
           variant={subTab === 'scan' ? 'primary' : 'secondary'}
           onClick={() => setSubTab('scan')}
@@ -198,6 +482,15 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
           }}
         >
           <Printer className="w-4 h-4" /> Cetak Kartu Pelajar QR
+        </Button>
+        <Button
+          variant={subTab === 'rekap' ? 'primary' : 'secondary'}
+          onClick={() => {
+            stopScanner();
+            setSubTab('rekap');
+          }}
+        >
+          <ClipboardList className="w-4 h-4" /> Rekap Absensi (PDF)
         </Button>
       </div>
 
@@ -263,7 +556,7 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
                   Berhasil Scan: {lastScan.student.nama_murid} (Kelas {lastScan.student.kelas || profile?.kelas || '-'})
                 </p>
                 <p className="text-xs text-emerald-700 mt-0.5">
-                  Status: {lastScan.mode === 'masuk' ? 'Absen Masuk (Pagi)' : 'Absen Pulang (Siang)'} · Pukul {lastScan.jam}
+                  Status: {lastScan.mode === 'masuk' ? 'Absen Masuk (Pagi) — Tercatat Hadir (•)' : 'Absen Pulang (Siang)'} · Pukul {lastScan.jam}
                 </p>
               </div>
               {lastScan.waUrl ? (
@@ -296,7 +589,7 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
           {students.length === 0 ? (
             <EmptyState icon={<Users className="w-7 h-7" />} title="Belum ada data murid" subtitle="Tambahkan murid terlebih dahulu di tab Data Murid." />
           ) : (
-                     <div className="printable-report !static">
+            <div className="printable-report !static">
               <style>{`
                 .grid-kartu-pelajar {
                   display: grid !important;
@@ -363,8 +656,7 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
 
                       <div className="flex flex-col items-center shrink-0">
                         {qrMap[s.id] && (
-                                                  <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
-
+                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
                         )}
                         <span className="text-[7px] text-slate-500 mt-0.5">Scan Absen</span>
                       </div>
@@ -382,9 +674,521 @@ const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
                 ))}
               </div>
             </div>
-
           )}
         </Card>
+      )}
+      {subTab === 'rekap' && (
+        <div className="space-y-4">
+          <Card className="print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <SectionTitle
+                icon={<ClipboardList className="w-5 h-5" />}
+                title="Rekapitulasi Kehadiran Murid"
+                subtitle="Scan datang otomatis terisi tanda titik (•). Guru dapat memberi tanda Sakit (S) atau Izin (I)."
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => setShowLiburForm((v) => !v)}
+                  className="!text-amber-700 !border-amber-300 !bg-amber-50"
+                >
+                  <CalendarOff className="w-4 h-4" /> Atur Hari Libur ({liburList.length})
+                </Button>
+                <Button variant="primary" onClick={() => setTimeout(() => window.print(), 250)}>
+                  <Printer className="w-4 h-4" /> Simpan / Cetak PDF
+                </Button>
+              </div>
+            </div>
+
+            {notifRekap && <Alert kind="success" message={notifRekap} />}
+
+            {showLiburForm && (
+              <div className="my-4 p-4 rounded-2xl border border-amber-200 bg-amber-50/70 space-y-3">
+                <p className="font-bold text-sm text-amber-900">
+                  Pengaturan Hari Libur Sekolah (Selain Minggu &amp; Libur Nasional)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Mulai</label>
+                    <input
+                      type="date"
+                      value={liburMulai}
+                      onChange={(e) => setLiburMulai(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Tanggal Selesai</label>
+                    <input
+                      type="date"
+                      value={liburSelesai}
+                      onChange={(e) => setLiburSelesai(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Jenis Libur</label>
+                    <select
+                      value={liburJenis}
+                      onChange={(e) => setLiburJenis(e.target.value as HariLiburItem['jenis'])}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                    >
+                      <option value="Libur Semester">Libur Semester</option>
+                      <option value="Libur Fakultatif">Libur Fakultatif</option>
+                      <option value="Libur Lainnya">Libur Lainnya</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Keterangan</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Contoh: Libur Semester Ganjil"
+                        value={liburKet}
+                        onChange={(e) => setLiburKet(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                      <Button variant="primary" onClick={tambahHariLibur} className="!px-3 shrink-0">
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                {liburList.length > 0 && (
+                  <div className="pt-2 border-t border-amber-200 space-y-1.5">
+                    <p className="text-xs font-semibold text-slate-700">Daftar Libur Khusus Tersimpan:</p>
+                    <div className="flex flex-wrap gap-2">
+                      {liburList.map((item) => (
+                        <span
+                          key={item.id}
+                          className="inline-flex items-center gap-2 rounded-lg bg-white border border-amber-300 px-2.5 py-1 text-xs text-slate-800"
+                        >
+                          <span>
+                            <strong>{item.jenis}</strong> ({item.tanggalMulai} s.d. {item.tanggalSelesai}) - {item.keterangan}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => hapusHariLibur(item.id)}
+                            className="text-rose-600 hover:text-rose-800"
+                            title="Hapus"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex gap-2">
+                <Button
+                  variant={rekapMode === 'bulanan' ? 'primary' : 'secondary'}
+                  onClick={() => setRekapMode('bulanan')}
+                  className="!text-xs"
+                >
+                  Rekap Bulanan (Matriks 1–31)
+                </Button>
+                <Button
+                  variant={rekapMode === 'harian' ? 'primary' : 'secondary'}
+                  onClick={() => setRekapMode('harian')}
+                  className="!text-xs"
+                >
+                  Absensi &amp; Input S/I Harian
+                </Button>
+              </div>
+
+              {rekapMode === 'bulanan' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {NAMA_BULAN.map((nama, idx) => (
+                      <option key={nama} value={idx + 1}>
+                        {nama}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                  >
+                    {[2025, 2026, 2027].map((th) => (
+                      <option key={th} value={th}>
+                        {th}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-600">Pilih Tanggal:</span>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={exportBackupJson}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                  title="Simpan cadangan data absensi ke file"
+                >
+                  <Download className="w-3.5 h-3.5" /> Backup Data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                  title="Pulihkan data absensi dari file backup"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Pulihkan
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json"
+                  onChange={importBackupJson}
+                  className="hidden"
+                />
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="printable-report !static bg-white text-black">
+              <style>{`
+                @media print {
+                  @page {
+                    size: ${rekapMode === 'bulanan' ? 'A4 landscape' : 'A4 portrait'};
+                    margin: 10mm;
+                  }
+                  body {
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
+                  }
+                }
+              `}</style>
+
+              <div className="flex items-center justify-between gap-3 border-b-4 border-double border-black pb-2 mb-3">
+                <img src={logos.tikep} alt="Lambang Kota Tidore Kepulauan" className="w-14 h-14 object-contain shrink-0" />
+                <div className="text-center flex-1 leading-tight">
+                  <p className="text-xs font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
+                  <p className="text-sm font-extrabold tracking-widest">DINAS PENDIDIKAN</p>
+                  <p className="text-sm font-extrabold uppercase">
+                    {profile?.nama_madrasah || students[0]?.nama_madrasah || 'SATUAN PENDIDIKAN'}
+                  </p>
+                  <p className="text-[10px] text-slate-700">{profile?.alamat_sekolah || 'Kota Tidore Kepulauan'}</p>
+                </div>
+                <img src={logos.tutwuri} alt="Logo Tut Wuri Handayani" className="w-14 h-14 object-contain shrink-0" />
+              </div>
+
+              <div className="text-center mb-3">
+                <h2 className="text-sm font-extrabold uppercase underline">
+                  {rekapMode === 'bulanan'
+                    ? `REKAPITULASI ABSENSI HARIAN MURID — BULAN ${NAMA_BULAN[selectedMonth - 1].toUpperCase()} ${selectedYear}`
+                    : `DAFTAR HADIR MURID HARIAN — ${formatDateID(selectedDate).toUpperCase()}`}
+                </h2>
+                <p className="text-xs mt-1">
+                  Kelas: <strong>{profile?.kelas || students[0]?.kelas || '-'}</strong> &nbsp;|&nbsp; Wali Kelas:{' '}
+                  <strong>{profile?.nama_guru || '-'}</strong>
+                  {rekapMode === 'bulanan' && (
+                    <>
+                      {' '}
+                      &nbsp;|&nbsp; Jumlah Hari Efektif: <strong>{dataBulanIni.hariEfektif} Hari</strong> (Hari Libur:{' '}
+                      {dataBulanIni.totalLibur} Hari)
+                    </>
+                  )}
+                </p>
+              </div>
+
+              {students.length === 0 ? (
+                <EmptyState
+                  icon={<Users className="w-7 h-7" />}
+                  title="Belum ada data murid"
+                  subtitle="Tambahkan data murid di tab Data Murid terlebih dahulu."
+                />
+              ) : rekapMode === 'bulanan' ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-black text-[10px]">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th rowSpan={2} className="border border-black px-1.5 py-1 text-center w-7">
+                          No
+                        </th>
+                        <th rowSpan={2} className="border border-black px-2 py-1 text-left min-w-[140px]">
+                          Nama Murid
+                        </th>
+                        <th colSpan={dataBulanIni.jumlahHari} className="border border-black py-1 text-center">
+                          Tanggal ({NAMA_BULAN[selectedMonth - 1]} {selectedYear})
+                        </th>
+                        <th colSpan={4} className="border border-black py-1 text-center bg-sky-50">
+                          Jumlah
+                        </th>
+                      </tr>
+                      <tr className="bg-slate-100">
+                        {dataBulanIni.daftarTanggal.map((t) => (
+                          <th
+                            key={t.tglNum}
+                            title={t.alasan || `${t.hariSingkat}, ${t.tanggalStr}`}
+                            className={`border border-black px-0.5 py-0.5 text-center min-w-[18px] ${
+                              t.isLibur ? 'bg-rose-200 text-rose-900' : ''
+                            }`}
+                          >
+                            <div>{t.tglNum}</div>
+                            <div className="text-[7px] font-normal">{t.hariSingkat[0]}</div>
+                          </th>
+                        ))}
+                        <th className="border border-black px-1 py-0.5 text-center bg-emerald-100 font-bold w-7" title="Hadir">
+                          H
+                        </th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-amber-100 font-bold w-7" title="Sakit">
+                          S
+                        </th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-sky-100 font-bold w-7" title="Izin">
+                          I
+                        </th>
+                        <th
+                          className="border border-black px-1 py-0.5 text-center bg-rose-100 font-bold w-7"
+                          title="Tanpa Keterangan (Alpa)"
+                        >
+                          TK
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((s, idx) => {
+                        let countH = 0;
+                        let countS = 0;
+                        let countI = 0;
+                        let countTK = 0;
+
+                        return (
+                          <tr key={s.id} className="hover:bg-slate-50">
+                            <td className="border border-black px-1 py-1 text-center">{idx + 1}</td>
+                            <td className="border border-black px-2 py-1 font-semibold whitespace-nowrap">{s.nama_murid}</td>
+                            {dataBulanIni.daftarTanggal.map((t) => {
+                              if (t.isLibur) {
+                                return (
+                                  <td
+                                    key={t.tglNum}
+                                    title={t.alasan}
+                                    className="border border-black text-center bg-rose-100 text-rose-700 font-bold"
+                                  >
+                                    -
+                                  </td>
+                                );
+                              }
+
+                              const rec = absenMap[t.tanggalStr]?.[s.id];
+                              if (rec?.status === 'H') {
+                                countH++;
+                                return (
+                                  <td
+                                    key={t.tglNum}
+                                    title={`Hadir (${rec.jamMasuk || 'Scan QR'})`}
+                                    className="border border-black text-center font-extrabold text-sm leading-none text-emerald-800"
+                                  >
+                                    •
+                                  </td>
+                                );
+                              }
+                              if (rec?.status === 'S') {
+                                countS++;
+                                return (
+                                  <td
+                                    key={t.tglNum}
+                                    className="border border-black text-center font-bold bg-amber-100 text-amber-900"
+                                  >
+                                    S
+                                  </td>
+                                );
+                              }
+                              if (rec?.status === 'I') {
+                                countI++;
+                                return (
+                                  <td
+                                    key={t.tglNum}
+                                    className="border border-black text-center font-bold bg-sky-100 text-sky-900"
+                                  >
+                                    I
+                                  </td>
+                                );
+                              }
+
+                              if (t.sudahLewatAtauHariIni) {
+                                countTK++;
+                                return (
+                                  <td
+                                    key={t.tglNum}
+                                    title="Tanpa Keterangan"
+                                    className="border border-black text-center font-bold text-rose-600"
+                                  >
+                                    A
+                                  </td>
+                                );
+                              }
+
+                              return <td key={t.tglNum} className="border border-black text-center text-slate-300"></td>;
+                            })}
+                            <td className="border border-black px-1 py-1 text-center font-bold bg-emerald-50">{countH}</td>
+                            <td className="border border-black px-1 py-1 text-center font-bold bg-amber-50">{countS}</td>
+                            <td className="border border-black px-1 py-1 text-center font-bold bg-sky-50">{countI}</td>
+                            <td className="border border-black px-1 py-1 text-center font-bold bg-rose-50 text-rose-700">
+                              {countTK}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+
+                <div>
+                  {statusHariTerpilih.isLibur && (
+                    <div className="mb-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-800">
+                      Tanggal {formatDateID(selectedDate)} adalah HARI LIBUR ({statusHariTerpilih.alasan}). Tidak dihitung sebagai hari efektif.
+                    </div>
+                  )}
+
+                  <table className="w-full border-collapse border border-black text-xs">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-black px-2 py-1.5 text-center w-10">No</th>
+                        <th className="border border-black px-3 py-1.5 text-left">Nama Murid</th>
+                        <th className="border border-black px-2 py-1.5 text-center w-24">Jam Masuk</th>
+                        <th className="border border-black px-2 py-1.5 text-center w-24">Jam Pulang</th>
+                        <th className="border border-black px-2 py-1.5 text-center w-36">Status Kehadiran</th>
+                        <th className="border border-black px-2 py-1.5 text-center w-44 print:hidden">
+                          Keterangan Guru (S / I)
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((s, idx) => {
+                        const rec = absenMap[selectedDate]?.[s.id];
+                        let labelStatus = 'Tanpa Keterangan (A)';
+                        let badgeClass = 'text-rose-700 font-bold';
+
+                        if (statusHariTerpilih.isLibur) {
+                          labelStatus = 'Libur';
+                          badgeClass = 'text-slate-500';
+                        } else if (rec?.status === 'H') {
+                          labelStatus = '• Hadir';
+                          badgeClass = 'text-emerald-700 font-bold';
+                        } else if (rec?.status === 'S') {
+                          labelStatus = 'S (Sakit)';
+                          badgeClass = 'text-amber-700 font-bold';
+                        } else if (rec?.status === 'I') {
+                          labelStatus = 'I (Izin)';
+                          badgeClass = 'text-sky-700 font-bold';
+                        }
+
+                        return (
+                          <tr key={s.id}>
+                            <td className="border border-black px-2 py-1.5 text-center">{idx + 1}</td>
+                            <td className="border border-black px-3 py-1.5 font-semibold">{s.nama_murid}</td>
+                            <td className="border border-black px-2 py-1.5 text-center">{rec?.jamMasuk || '-'}</td>
+                            <td className="border border-black px-2 py-1.5 text-center">{rec?.jamPulang || '-'}</td>
+                            <td className={`border border-black px-2 py-1.5 text-center ${badgeClass}`}>{labelStatus}</td>
+                            <td className="border border-black px-2 py-1.5 text-center print:hidden">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => ubahStatusManual(selectedDate, s.id, 'H')}
+                                  className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                                    rec?.status === 'H'
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                                  }`}
+                                  title="Tandai Hadir (•)"
+                                >
+                                  •
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => ubahStatusManual(selectedDate, s.id, 'S')}
+                                  className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                                    rec?.status === 'S'
+                                      ? 'bg-amber-500 text-white border-amber-500'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-amber-50'
+                                  }`}
+                                  title="Tandai Sakit"
+                                >
+                                  S
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => ubahStatusManual(selectedDate, s.id, 'I')}
+                                  className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
+                                    rec?.status === 'I'
+                                      ? 'bg-sky-600 text-white border-sky-600'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-sky-50'
+                                  }`}
+                                  title="Tandai Izin"
+                                >
+                                  I
+                                </button>
+                                {rec && (
+                                  <button
+                                    type="button"
+                                    onClick={() => ubahStatusManual(selectedDate, s.id, 'CLEAR')}
+                                    className="px-1.5 py-0.5 rounded text-[10px] text-rose-600 border border-rose-200 hover:bg-rose-50"
+                                    title="Reset ke Tanpa Keterangan"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="mt-3 text-[10px] flex flex-wrap justify-between gap-2">
+                <div>
+                  <p className="font-bold">Keterangan:</p>
+                  <p>
+                    <strong>•</strong> = Hadir (Scan QR) &nbsp;|&nbsp; <strong>S</strong> = Sakit &nbsp;|&nbsp;{' '}
+                    <strong>I</strong> = Izin &nbsp;|&nbsp; <strong>A / TK</strong> = Tanpa Keterangan &nbsp;|&nbsp;{' '}
+                    <strong>-</strong> = Hari Libur (Minggu / Nasional / Sekolah)
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 grid grid-cols-2 gap-8 text-xs text-center" style={{ breakInside: 'avoid' }}>
+                <div>
+                  <p>Mengetahui,</p>
+                  <p>Kepala Sekolah</p>
+                  <p className="font-bold underline mt-14">{profile?.nama_kepala_sekolah || '........................................'}</p>
+                  <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
+                </div>
+                <div>
+                  <p>Tidore, {formatDateID(todayStr)}</p>
+                  <p>Guru / Wali Kelas</p>
+                  <p className="font-bold underline mt-14">{profile?.nama_guru || '........................................'}</p>
+                  <p>NIP. {profile?.nip || '-'}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );
