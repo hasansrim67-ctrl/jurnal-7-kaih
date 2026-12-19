@@ -587,13 +587,13 @@ export default function AbsenKartuQR() {
         </Card>
       )}
 
-            {subTab === 'kartu' && (
+       {subTab === 'kartu' && (
         <Card className="print:!border-0 print:!shadow-none print:!p-0 print:!bg-transparent">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
             <SectionTitle
               icon={<QrCode className="w-5 h-5" />}
               title="Cetak Kartu Pelajar & QR Absen"
-              subtitle="Format 2 kartu per baris siap gunting dan laminating."
+              subtitle="Format 2 kartu per baris (10 kartu per lembar A4) siap gunting dan laminating."
             />
             <Button variant="primary" onClick={() => setTimeout(() => window.print(), 300)}>
               <Printer className="w-4 h-4" /> Cetak Semua Kartu (PDF)
@@ -603,7 +603,7 @@ export default function AbsenKartuQR() {
           {students.length === 0 ? (
             <EmptyState icon={<Users className="w-7 h-7" />} title="Belum ada data murid" subtitle="Tambahkan murid terlebih dahulu di tab Data Murid." />
           ) : (
-            <div className="printable-report !static !h-auto !max-h-none !overflow-visible">
+            <div className="area-cetak-kartu">
               <style>{`
                 .grid-kartu-pelajar {
                   display: grid !important;
@@ -617,20 +617,41 @@ export default function AbsenKartuQR() {
                     grid-template-columns: 1fr !important;
                   }
                 }
+                @page {
+                  size: A4 portrait;
+                  margin: 6mm;
+                }
                 @media print {
-                  html, body, #root, .printable-report {
-                    position: static !important;
+                  body * {
+                    visibility: hidden !important;
+                  }
+                  .area-cetak-kartu, .area-cetak-kartu * {
+                    visibility: visible !important;
+                  }
+                  .area-cetak-kartu {
+                    position: absolute !important;
+                    top: 0 !important;
+                    left: 0 !important;
+                    width: 100% !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
                     height: auto !important;
-                    max-height: none !important;
                     overflow: visible !important;
                   }
                   .grid-kartu-pelajar {
                     display: grid !important;
                     grid-template-columns: repeat(2, 1fr) !important;
-                    gap: 10px !important;
+                    gap: 5px 8px !important;
                     max-width: 100% !important;
                     height: auto !important;
                     overflow: visible !important;
+                  }
+                  .item-kartu-pelajar {
+                    padding: 6px 8px !important;
+                    height: 52.5mm !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    justify-content: space-between !important;
                   }
                 }
               `}</style>
@@ -639,20 +660,20 @@ export default function AbsenKartuQR() {
                   <div
                     key={s.id}
                     style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
-                    className="border-2 border-slate-800 rounded-xl p-2.5 bg-white text-black shadow-sm"
+                    className="item-kartu-pelajar border-2 border-slate-800 rounded-xl p-2 bg-white text-black shadow-sm"
                   >
-                    <div className="flex items-center justify-between gap-1.5 border-b-2 border-double border-black pb-1.5 mb-1.5">
-                      <img src={logos.tikep} alt="Tidore" className="w-9 h-9 object-contain shrink-0" />
+                    <div className="flex items-center justify-between gap-1.5 border-b-2 border-double border-black pb-1 mb-0.5">
+                      <img src={logos.tikep} alt="Tidore" className="w-7 h-7 object-contain shrink-0" />
                       <div className="text-center flex-1 leading-tight">
-                        <p className="text-[8px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
-                        <p className="text-[9px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
-                        <p className="text-[9px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
-                        <p className="text-[7px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
+                        <p className="text-[7.5px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
+                        <p className="text-[8.5px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
+                        <p className="text-[8.5px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
+                        <p className="text-[6.5px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
                       </div>
-                      <img src={logos.tutwuri} alt="Tut Wuri" className="w-9 h-9 object-contain shrink-0" />
+                      <img src={logos.tutwuri} alt="Tut Wuri" className="w-7 h-7 object-contain shrink-0" />
                     </div>
 
-                    <p className="text-center font-bold text-[9px] underline mb-1.5">KARTU PELAJAR &amp; ABSENSI QR</p>
+                    <p className="text-center font-bold text-[8.5px] underline my-0.5">KARTU PELAJAR &amp; ABSENSI QR</p>
 
                     <div className="flex items-center justify-between gap-2">
                       {(() => {
@@ -664,7 +685,7 @@ export default function AbsenKartuQR() {
                           extra = {};
                         }
                         return (
-                          <table className="text-[8.5px] leading-snug">
+                          <table className="text-[8px] leading-tight">
                             <tbody>
                               <tr>
                                 <td className="pr-1.5 font-semibold whitespace-nowrap">Nama Murid</td>
@@ -689,17 +710,17 @@ export default function AbsenKartuQR() {
 
                       <div className="flex flex-col items-center shrink-0">
                         {qrMap[s.id] && (
-                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
+                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-16 h-16 border border-slate-300 p-0.5" />
                         )}
-                        <span className="text-[7px] text-slate-500 mt-0.5">Scan Absen</span>
+                        <span className="text-[6.5px] text-slate-500">Scan Absen</span>
                       </div>
                     </div>
 
-                    <div className="mt-1.5 pt-1 border-t border-slate-200 flex justify-end">
-                      <div className="text-center text-[7.5px] leading-tight">
+                    <div className="mt-0.5 pt-0.5 border-t border-slate-200 flex justify-end">
+                      <div className="text-center text-[7px] leading-tight">
                         <p>Tidore, {formatDateID(todayJakarta())}</p>
                         <p>Kepala Sekolah,</p>
-                        <p className="font-bold underline mt-4">{profile?.nama_kepala_sekolah || '.........................'}</p>
+                        <p className="font-bold underline mt-2.5">{profile?.nama_kepala_sekolah || '.........................'}</p>
                         <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
                       </div>
                     </div>
