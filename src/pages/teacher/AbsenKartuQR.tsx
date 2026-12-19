@@ -196,15 +196,53 @@ export default function AbsenKartuQR() {
 
       if (!active) return;
       const list = (sRes.data ?? []) as StudentCardRow[];
+      const tData = (tRes.data as TeacherProfile | null) ?? null;
       setStudents(list);
-      setProfile((tRes.data as TeacherProfile | null) ?? null);
+      setProfile(tData);
       setLogos({ tikep, tutwuri });
+
+      // Muat data absensi & libur dari Cloud Supabase agar sinkron antar-HP
+      if (tData?.id) {
+        const [attRes, holRes] = await Promise.all([
+          supabase.from('qr_attendance').select('student_id, tanggal, status, jam_masuk, jam_pulang').eq('teacher_id', tData.id),
+          supabase.from('school_holidays').select('id, tanggal_mulai, tanggal_selesai, jenis, keterangan').eq('teacher_id', tData.id).order('created_at', { ascending: false }),
+        ]);
+
+        if (active && attRes.data) {
+          const mapCloud: Record<string, Record<string, CatatanAbsen>> = {};
+          for (const row of attRes.data) {
+            if (!mapCloud[row.tanggal]) mapCloud[row.tanggal] = {};
+            mapCloud[row.tanggal][row.student_id] = {
+              status: row.status as StatusAbsen,
+              jamMasuk: row.jam_masuk || undefined,
+              jamPulang: row.jam_pulang || undefined,
+            };
+          }
+          setAbsenMap(mapCloud);
+          try {
+            localStorage.setItem(`kaih_absensi_v1_${tData.id}`, JSON.stringify(mapCloud));
+          } catch {}
+        }
+
+        if (active && holRes.data) {
+          const liburCloud: HariLiburItem[] = holRes.data.map((h) => ({
+            id: h.id,
+            tanggalMulai: h.tanggal_mulai,
+            tanggalSelesai: h.tanggal_selesai,
+            jenis: h.jenis as HariLiburItem['jenis'],
+            keterangan: h.keterangan,
+          }));
+          setLiburList(liburCloud);
+          try {
+            localStorage.setItem(`kaih_hari_libur_v1_${tData.id}`, JSON.stringify(liburCloud));
+          } catch {}
+        }
+      }
 
       const generated: Record<string, string> = {};
       for (const s of list) {
         generated[s.id] = await QRCode.toDataURL(s.id, { width: 160, margin: 1 });
       }
-           const tData = tRes.data as TeacherProfile | null;
       const sekolahLabel = tData?.nama_madrasah || list[0]?.nama_madrasah || 'SD NEGERI 2 INDONESIANA';
       const teksQrKepsek = `SAH - Dokumen Rekap Absensi ${sekolahLabel}\nDisahkan oleh Kepala Sekolah:\n${tData?.nama_kepala_sekolah || '-'}\nNIP. ${tData?.nip_kepala_sekolah || '-'}`;
       const teksQrGuru = `SAH - Dokumen Rekap Absensi Kelas ${tData?.kelas || '-'}\nWali Kelas:\n${tData?.nama_guru || '-'}\nNIP. ${tData?.nip || '-'}`;
@@ -219,39 +257,43 @@ export default function AbsenKartuQR() {
         setQrTtd({ kepsek: qrKepsekUrl, guru: qrGuruUrl });
         setLoading(false);
       }
-
     })();
     return () => {
       active = false;
     };
   }, []);
 
-  useEffect(() => {
-    try {
-      const savedAbsen = localStorage.getItem(storageKeyAbsen);
-      if (savedAbsen) setAbsenMap(JSON.parse(savedAbsen));
-      const savedLibur = localStorage.getItem(storageKeyLibur);
-      if (savedLibur) setLiburList(JSON.parse(savedLibur));
-    } catch {
-      // Abaikan
-    }
-  }, [storageKeyAbsen, storageKeyLibur]);
-
   function simpanAbsenKeStorage(nextData: Record<string, Record<string, CatatanAbsen>>) {
     setAbsenMap(nextData);
     try {
       localStorage.setItem(storageKeyAbsen, JSON.stringify(nextData));
-    } catch {
-      // Abaikan
-    }
+    } catch {}
   }
 
   function simpanLiburKeStorage(nextLibur: HariLiburItem[]) {
     setLiburList(nextLibur);
     try {
       localStorage.setItem(storageKeyLibur, JSON.stringify(nextLibur));
-    } catch {
-      // Abaikan
+    } catch {}
+
+    if (profile?.id) {
+      supabase
+        .from('school_holidays')
+        .delete()
+        .eq('teacher_id', profile.id)
+        .then(() => {
+          if (nextLibur.length > 0) {
+            supabase.from('school_holidays').insert(
+              nextLibur.map((item) => ({
+                teacher_id: profile.id,
+                tanggal_mulai: item.tanggalMulai,
+                tanggal_selesai: item.tanggalSelesai,
+                jenis: item.jenis,
+                keterangan: item.keterangan,
+              }))
+            );
+          }
+        });
     }
   }
 
@@ -269,21 +311,69 @@ export default function AbsenKartuQR() {
       ...absenMap,
       [tgl]: { ...prevTgl, [studentId]: updatedStudent },
     });
+
+    if (profile?.id) {
+      supabase
+        .from('qr_attendance')
+        .upsert(
+          {
+            teacher_id: profile.id,
+            student_id: studentId,
+            tanggal: tgl,
+            status: updatedStudent.status,
+            jam_masuk: updatedStudent.jamMasuk ?? null,
+            jam_pulang: updatedStudent.jamPulang ?? null,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'teacher_id,student_id,tanggal' }
+        )
+        .then(() => {});
+    }
   }
 
   function ubahStatusManual(tanggal: string, studentId: string, statusBaru: StatusAbsen | 'CLEAR') {
     const prevTgl = { ...(absenMap[tanggal] ?? {}) };
     if (statusBaru === 'CLEAR') {
       delete prevTgl[studentId];
+      simpanAbsenKeStorage({ ...absenMap, [tanggal]: prevTgl });
+
+      if (profile?.id) {
+        supabase
+          .from('qr_attendance')
+          .delete()
+          .eq('teacher_id', profile.id)
+          .eq('student_id', studentId)
+          .eq('tanggal', tanggal)
+          .then(() => {});
+      }
     } else {
       const existing = prevTgl[studentId];
-      prevTgl[studentId] = {
+      const nextRec: CatatanAbsen = {
         status: statusBaru,
         jamMasuk: statusBaru === 'H' ? existing?.jamMasuk || '-' : undefined,
         jamPulang: statusBaru === 'H' ? existing?.jamPulang : undefined,
       };
+      prevTgl[studentId] = nextRec;
+      simpanAbsenKeStorage({ ...absenMap, [tanggal]: prevTgl });
+
+      if (profile?.id) {
+        supabase
+          .from('qr_attendance')
+          .upsert(
+            {
+              teacher_id: profile.id,
+              student_id: studentId,
+              tanggal,
+              status: nextRec.status,
+              jam_masuk: nextRec.jamMasuk ?? null,
+              jam_pulang: nextRec.jamPulang ?? null,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'teacher_id,student_id,tanggal' }
+          )
+          .then(() => {});
+      }
     }
-    simpanAbsenKeStorage({ ...absenMap, [tanggal]: prevTgl });
   }
 
   useEffect(() => {
