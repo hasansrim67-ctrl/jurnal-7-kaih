@@ -587,9 +587,9 @@ export default function AbsenKartuQR() {
         </Card>
       )}
 
-      {subTab === 'kartu' && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            {subTab === 'kartu' && (
+        <Card className="print:!border-0 print:!shadow-none print:!p-0 print:!bg-transparent">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
             <SectionTitle
               icon={<QrCode className="w-5 h-5" />}
               title="Cetak Kartu Pelajar & QR Absen"
@@ -603,7 +603,7 @@ export default function AbsenKartuQR() {
           {students.length === 0 ? (
             <EmptyState icon={<Users className="w-7 h-7" />} title="Belum ada data murid" subtitle="Tambahkan murid terlebih dahulu di tab Data Murid." />
           ) : (
-            <div className="printable-report !static">
+            <div className="printable-report !static !h-auto !max-h-none !overflow-visible">
               <style>{`
                 .grid-kartu-pelajar {
                   display: grid !important;
@@ -618,17 +618,24 @@ export default function AbsenKartuQR() {
                   }
                 }
                 @media print {
+                  html, body, #root, .printable-report {
+                    position: static !important;
+                    height: auto !important;
+                    max-height: none !important;
+                    overflow: visible !important;
+                  }
                   .grid-kartu-pelajar {
                     display: grid !important;
                     grid-template-columns: repeat(2, 1fr) !important;
                     gap: 10px !important;
                     max-width: 100% !important;
+                    height: auto !important;
+                    overflow: visible !important;
                   }
                 }
               `}</style>
               <div className="grid-kartu-pelajar">
-               {students.map((s) => (
-
+                {students.map((s) => (
                   <div
                     key={s.id}
                     style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
@@ -648,7 +655,7 @@ export default function AbsenKartuQR() {
                     <p className="text-center font-bold text-[9px] underline mb-1.5">KARTU PELAJAR &amp; ABSENSI QR</p>
 
                     <div className="flex items-center justify-between gap-2">
-                                    {(() => {
+                      {(() => {
                         let extra: { ttl?: string; nisn?: string } = {};
                         try {
                           const raw = localStorage.getItem('kaih_murid_extra_v1');
@@ -680,7 +687,6 @@ export default function AbsenKartuQR() {
                         );
                       })()}
 
-
                       <div className="flex flex-col items-center shrink-0">
                         {qrMap[s.id] && (
                           <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-20 h-20 border border-slate-300 p-0.5" />
@@ -704,6 +710,7 @@ export default function AbsenKartuQR() {
           )}
         </Card>
       )}
+
       {subTab === 'rekap' && (
         <div className="space-y-4">
           <Card className="print:hidden">
