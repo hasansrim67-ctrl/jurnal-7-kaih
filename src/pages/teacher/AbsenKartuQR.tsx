@@ -304,8 +304,37 @@ export default function AbsenKartuQR() {
     const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(pesan)].join('/');
   }
+    function ucapkanSuaraAbsen(namaMurid: string, currentMode: AbsenMode) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const kalimat =
+        currentMode === 'masuk'
+          ? `Scan berhasil, ananda ${namaMurid}, sudah berada di sekolah`
+          : `Scan berhasil, ananda ${namaMurid}, sudah pulang dari sekolah`;
+
+      const ucapan = new SpeechSynthesisUtterance(kalimat);
+      ucapan.lang = 'id-ID';
+      ucapan.rate = 0.95;
+      ucapan.pitch = 1.05;
+
+      const daftarSuara = window.speechSynthesis.getVoices();
+      const suaraIndo = daftarSuara.find((v) => v.lang.toLowerCase().includes('id'));
+      if (suaraIndo) ucapan.voice = suaraIndo;
+
+      window.speechSynthesis.speak(ucapan);
+    } catch {
+      // Abaikan jika browser tidak mendukung suara
+    }
+  }
+
   async function startScanner() {
     setScanError('');
+    // Memancing izin audio browser saat tombol ditekan
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
+    }
+
     try {
       const html5Qr = new Html5Qrcode('qr-reader-box', {
         verbose: false,
@@ -345,6 +374,9 @@ export default function AbsenKartuQR() {
           const jam = jamSekarangWita();
           catatScanOtomatis(matched.id, mode, jam);
 
+          // Mainkan suara notifikasi absen
+          ucapkanSuaraAbsen(matched.nama_murid, mode);
+
           const waUrl = matched.wa_ortu ? buildWaUrl(matched, mode, jam) : '';
           setScanError('');
           setLastScan({ student: matched, mode, jam, waUrl });
@@ -354,7 +386,10 @@ export default function AbsenKartuQR() {
           setScanning(false);
 
           if (waUrl) {
-            window.location.href = waUrl;
+            // Beri jeda 3,8 detik agar suara selesai dibacakan sebelum membuka WhatsApp
+            setTimeout(() => {
+              window.location.href = waUrl;
+            }, 3800);
           }
         },
         () => {}
