@@ -304,10 +304,26 @@ export default function AbsenKartuQR() {
     const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(pesan)].join('/');
   }
-    function ucapkanSuaraAbsen(namaMurid: string, currentMode: AbsenMode) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  function ucapkanSuaraAbsen(namaMurid: string, currentMode: AbsenMode, onSelesai?: () => void) {
+    let sudahPindah = false;
+    const lanjutkan = () => {
+      if (sudahPindah) return;
+      sudahPindah = true;
+      if (onSelesai) onSelesai();
+    };
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (onSelesai) setTimeout(lanjutkan, 800);
+      return;
+    }
+
     try {
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
+      synth.resume();
+
       const kalimat =
         currentMode === 'masuk'
           ? `Scan berhasil, ananda ${namaMurid}, sudah berada di sekolah`
@@ -318,20 +334,38 @@ export default function AbsenKartuQR() {
       ucapan.rate = 0.95;
       ucapan.pitch = 1.05;
 
-      const daftarSuara = window.speechSynthesis.getVoices();
+      const daftarSuara = synth.getVoices();
       const suaraIndo = daftarSuara.find((v) => v.lang.toLowerCase().includes('id'));
       if (suaraIndo) ucapan.voice = suaraIndo;
 
-      window.speechSynthesis.speak(ucapan);
+      // Cadangan pengaman maksimal 6 detik jika HP sedang mode senyap/gagal event onend
+      const timerCadangan = setTimeout(lanjutkan, 6000);
+
+      ucapan.onend = () => {
+        clearTimeout(timerCadangan);
+        setTimeout(lanjutkan, 300);
+      };
+
+      ucapan.onerror = () => {
+        clearTimeout(timerCadangan);
+        lanjutkan();
+      };
+
+      // Beri jeda 150ms agar browser siap memutar audio setelah tombol/kamera aktif
+      setTimeout(() => {
+        synth.resume();
+        synth.speak(ucapan);
+      }, 150);
     } catch {
-      // Abaikan jika browser tidak mendukung suara
+      lanjutkan();
     }
   }
 
   async function startScanner() {
     setScanError('');
-    // Memancing izin audio browser saat tombol ditekan
+    // Bangunkan kembali mesin suara browser setiap kali tombol Mulai Scan ditekan
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.resume();
       window.speechSynthesis.getVoices();
     }
 
@@ -374,9 +408,6 @@ export default function AbsenKartuQR() {
           const jam = jamSekarangWita();
           catatScanOtomatis(matched.id, mode, jam);
 
-          // Mainkan suara notifikasi absen
-          ucapkanSuaraAbsen(matched.nama_murid, mode);
-
           const waUrl = matched.wa_ortu ? buildWaUrl(matched, mode, jam) : '';
           setScanError('');
           setLastScan({ student: matched, mode, jam, waUrl });
@@ -385,12 +416,12 @@ export default function AbsenKartuQR() {
           scannerRef.current = null;
           setScanning(false);
 
-          if (waUrl) {
-            // Beri jeda 3,8 detik agar suara selesai dibacakan sebelum membuka WhatsApp
-            setTimeout(() => {
+          // Mainkan suara sampai selesai, BARU buka WhatsApp otomatis
+          ucapkanSuaraAbsen(matched.nama_murid, mode, () => {
+            if (waUrl) {
               window.location.href = waUrl;
-            }, 3800);
-          }
+            }
+          });
         },
         () => {}
       );
