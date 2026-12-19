@@ -988,7 +988,8 @@ export default function AbsenKartuQR() {
           </Card>
 
           <Card>
-            <div className="printable-report !static bg-white text-black">
+           <div className="printable-report !block !static bg-white text-black">
+
               <style>{`
                 @media print {
                   @page {
