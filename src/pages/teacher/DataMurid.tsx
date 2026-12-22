@@ -43,6 +43,40 @@ const AGAMA_OPTIONS = [
 
 const EXTRA_STORAGE_KEY = 'kaih_murid_extra_v1';
 
+function encodeExtraToMadrasah(baseMadrasah: string, info: ExtraMuridInfo): string {
+  const payload = JSON.stringify({
+    ttl: info.ttl || '',
+    nisn: info.nisn || '',
+    agama: info.agama || 'Islam',
+  });
+  return `${baseMadrasah}__EXTRA__${payload}`;
+}
+
+export function parseExtraFromMadrasah(rawMadrasah?: string, studentId?: string): ExtraMuridInfo {
+  if (rawMadrasah && rawMadrasah.includes('__EXTRA__')) {
+    try {
+      const jsonPart = rawMadrasah.split('__EXTRA__')[1];
+      const parsed = JSON.parse(jsonPart);
+      return {
+        ttl: parsed.ttl || '',
+        nisn: parsed.nisn || '',
+        agama: parsed.agama || 'Islam',
+      };
+    } catch {
+      // Lanjut cek localStorage
+    }
+  }
+  if (studentId) {
+    try {
+      const raw = localStorage.getItem(EXTRA_STORAGE_KEY);
+      if (raw) return JSON.parse(raw)[studentId] || { agama: 'Islam' };
+    } catch {
+      // Abaikan
+    }
+  }
+  return { agama: 'Islam' };
+}
+
 function readExtraMap(): Record<string, ExtraMuridInfo> {
   try {
     const raw = localStorage.getItem(EXTRA_STORAGE_KEY);
@@ -89,9 +123,19 @@ export default function DataMurid() {
       setTeachers(tRes.data ?? []);
       if (tRes.data?.length && !teacherId) setTeacherId(tRes.data[0].id);
     }
-    if (sRes.error) setError(sRes.error.message);
-    else setStudents(sRes.data ?? []);
-    setExtraMap(readExtraMap());
+    if (sRes.error) {
+      setError(sRes.error.message);
+      setExtraMap(readExtraMap());
+    } else {
+      const list = sRes.data ?? [];
+      setStudents(list);
+      const mergedMap: Record<string, ExtraMuridInfo> = { ...readExtraMap() };
+      for (const st of list) {
+        mergedMap[st.id] = parseExtraFromMadrasah(st.nama_madrasah, st.id);
+      }
+      writeExtraMap(mergedMap);
+      setExtraMap(mergedMap);
+    }
     setLoading(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -123,13 +167,21 @@ export default function DataMurid() {
       return;
     }
     setSaving(true);
-    const payload = valid.map((r) => ({
-      teacher_id: teacherId,
-      nama_murid: r.nama_murid.trim(),
-      kelas: activeTeacher?.kelas?.trim() || '',
-      nama_madrasah: activeTeacher?.nama_madrasah?.trim() || '',
-      wa_ortu: r.wa_ortu.replace(/[^0-9]/g, ''),
-    }));
+    const baseSekolah = activeTeacher?.nama_madrasah?.trim() || '';
+    const payload = valid.map((r) => {
+      const info: ExtraMuridInfo = {
+        ttl: r.ttl.trim(),
+        nisn: r.nisn.replace(/[^0-9]/g, '').trim(),
+        agama: r.agama || 'Islam',
+      };
+      return {
+        teacher_id: teacherId,
+        nama_murid: r.nama_murid.trim(),
+        kelas: activeTeacher?.kelas?.trim() || '',
+        nama_madrasah: encodeExtraToMadrasah(baseSekolah, info),
+        wa_ortu: r.wa_ortu.replace(/[^0-9]/g, ''),
+      };
+    });
     const { data: inserted, error: err } = await supabase
       .from('students')
       .insert(payload)
@@ -143,10 +195,11 @@ export default function DataMurid() {
     if (inserted && inserted.length > 0) {
       const nextMap = { ...readExtraMap() };
       inserted.forEach((item, idx) => {
-        const ttlVal = valid[idx]?.ttl.trim() || '';
-        const nisnVal = valid[idx]?.nisn.replace(/[^0-9]/g, '').trim() || '';
-        const agamaVal = valid[idx]?.agama || 'Islam';
-        nextMap[item.id] = { ttl: ttlVal, nisn: nisnVal, agama: agamaVal };
+        nextMap[item.id] = {
+          ttl: valid[idx]?.ttl.trim() || '',
+          nisn: valid[idx]?.nisn.replace(/[^0-9]/g, '').trim() || '',
+          agama: valid[idx]?.agama || 'Islam',
+        };
       });
       writeExtraMap(nextMap);
       setExtraMap(nextMap);
@@ -169,10 +222,20 @@ export default function DataMurid() {
       setError('Nomor WA Orang Tua harus format angka diawali 62, contoh: 6281234567890.');
       return;
     }
+    const cleanTtl = editRow.ttl.trim();
+    const cleanNisn = editRow.nisn.replace(/[^0-9]/g, '').trim();
+    const cleanAgama = editRow.agama || 'Islam';
+    const baseSekolah = activeTeacher?.nama_madrasah?.trim() || '';
+
     const { error: err } = await supabase
       .from('students')
       .update({
         nama_murid: editRow.nama_murid.trim(),
+        nama_madrasah: encodeExtraToMadrasah(baseSekolah, {
+          ttl: cleanTtl,
+          nisn: cleanNisn,
+          agama: cleanAgama,
+        }),
         wa_ortu: wa,
       })
       .eq('id', editingId);
@@ -182,9 +245,6 @@ export default function DataMurid() {
     }
 
     const nextMap = { ...readExtraMap() };
-    const cleanTtl = editRow.ttl.trim();
-    const cleanNisn = editRow.nisn.replace(/[^0-9]/g, '').trim();
-    const cleanAgama = editRow.agama || 'Islam';
     nextMap[editingId] = { ttl: cleanTtl, nisn: cleanNisn, agama: cleanAgama };
     writeExtraMap(nextMap);
     setExtraMap(nextMap);
