@@ -44,7 +44,22 @@ interface RowView {
   missingWa: boolean;
 }
 
-function getAgamaMurid(studentId: string): string {
+function getAgamaMurid(studentId: string, rawMadrasah?: string): string {
+  if (rawMadrasah && rawMadrasah.includes('__EXTRA__')) {
+    try {
+      return JSON.parse(rawMadrasah.split('__EXTRA__')[1])?.agama || 'Islam';
+    } catch {
+      // Lanjut cek localStorage
+    }
+  }
+  try {
+    const raw = localStorage.getItem('kaih_murid_extra_v1');
+    if (!raw) return 'Islam';
+    return JSON.parse(raw)[studentId]?.agama || 'Islam';
+  } catch {
+    return 'Islam';
+  }
+}
   try {
     const raw = localStorage.getItem('kaih_murid_extra_v1');
     if (!raw) return 'Islam';
@@ -228,7 +243,8 @@ export default function LaporanMingguan() {
 
   const rows: RowView[] = useMemo(() => {
     return students.map((s) => {
-      const agama = getAgamaMurid(s.id);
+    const agama = getAgamaMurid(s.id, s.nama_madrasah);
+
       const rawReport = reports.find((r) => r.student_id === s.id && r.week_start === targetWeek) ?? null;
       const report = rawReport
         ? { ...rawReport, narrative: sesuaikanSalamNarasi(rawReport.narrative, agama) }
@@ -312,7 +328,8 @@ export default function LaporanMingguan() {
       setError('Profil Wali Kelas belum diisi. Lengkapi Data Guru terlebih dahulu.');
       return;
     }
-    const agama = getAgamaMurid(student.id);
+  const agama = getAgamaMurid(student.id, student.nama_madrasah);
+
     const adjustedReport = report
       ? { ...report, narrative: sesuaikanSalamNarasi(report.narrative, agama) }
       : null;
@@ -330,7 +347,8 @@ export default function LaporanMingguan() {
   }
 
   function reminderWaLink(s: StudentRow, habitsDone: number): string {
-    const agama = getAgamaMurid(s.id);
+   const agama = getAgamaMurid(s.id, s.nama_madrasah);
+
     const salam = buatSalamPembuka(agama);
     const statusText =
       habitsDone === 0
@@ -341,7 +359,7 @@ export default function LaporanMingguan() {
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(text)].join('/');
   }
 
-  function waLink(row: RowView): string {
+const agama = getAgamaMurid(row.student.id, row.student.nama_madrasah);
     const agama = getAgamaMurid(row.student.id);
     const salam = buatSalamPembuka(agama);
     const reco = ensureRecommendation(row.student, row.report);
@@ -358,7 +376,8 @@ export default function LaporanMingguan() {
     totalPhotos: number;
     groupedByHabit: { habitIndex: number; habitName: string }[];
   }): string {
-    const agama = getAgamaMurid(item.student.id);
+ const agama = getAgamaMurid(item.student.id, item.student.nama_madrasah);
+
     const salam = buatSalamPembuka(agama);
     const doneList =
       item.groupedByHabit.length > 0
@@ -409,7 +428,8 @@ export default function LaporanMingguan() {
 
       let saved = 0;
       for (const s of students) {
-        const agama = getAgamaMurid(s.id);
+   const agama = getAgamaMurid(s.id, s.nama_madrasah);
+
         const scores = byStudent.get(s.id) ?? {};
         const capped: Scores = {};
         let total = 0;
