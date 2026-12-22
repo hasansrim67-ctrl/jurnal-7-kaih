@@ -276,47 +276,55 @@ export default function LaporanMingguan() {
   }
 
   function ensureRecommendation(student: StudentRow, report: StoredReport | null, onlyDate?: string): string {
+    const agama = getAgamaMurid(student.id, student.nama_madrasah);
     const existing = recommendations[student.id];
-    if (existing !== undefined && existing.trim() !== '') return existing;
+    if (existing !== undefined && existing.trim() !== '') {
+      return sesuaikanSalamNarasi(existing, agama);
+    }
+    let rawReco = '';
     if (report) {
-      return buildRecommendation({
+      rawReco = buildRecommendation({
         studentName: student.nama_murid,
         scores: report.scores,
         total: report.total_score,
       });
+    } else {
+      const live = buildLiveScores(student.id, onlyDate);
+      rawReco = buildRecommendation({
+        studentName: student.nama_murid,
+        scores: live.scores,
+        total: live.total,
+      });
     }
-    const live = buildLiveScores(student.id, onlyDate);
-    return buildRecommendation({
-      studentName: student.nama_murid,
-      scores: live.scores,
-      total: live.total,
-    });
+    return sesuaikanSalamNarasi(rawReco, agama);
   }
 
   function generateRecommendation(student: StudentRow, report: StoredReport | null, mode: 'harian' | 'mingguan' = 'mingguan') {
-    let text = '';
+    const agama = getAgamaMurid(student.id, student.nama_madrasah);
+    let rawText = '';
     if (mode === 'harian') {
       const liveWeekly = buildLiveScores(student.id, monitorDate);
-      text = buildRecommendation({
+      rawText = buildRecommendation({
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
         total: liveWeekly.total,
       });
     } else if (report) {
-      text = buildRecommendation({
+      rawText = buildRecommendation({
         studentName: student.nama_murid,
         scores: report.scores,
         total: report.total_score,
       });
     } else {
       const liveWeekly = buildLiveScores(student.id);
-      text = buildRecommendation({
+      rawText = buildRecommendation({
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
         total: liveWeekly.total,
       });
     }
 
+    const text = sesuaikanSalamNarasi(rawText, agama);
     setRecommendations((prev) => ({ ...prev, [student.id]: text }));
     setError('');
     setMessage(
