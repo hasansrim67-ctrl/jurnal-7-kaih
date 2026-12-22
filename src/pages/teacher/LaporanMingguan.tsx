@@ -76,7 +76,11 @@ function sesuaikanSalamNarasi(teks: string, agama?: string): string {
   if (!teks) return '';
   if (!agama || agama.trim().toLowerCase() === 'islam') return teks;
   const salam = buatSalamPembuka(agama);
-  return teks.replace(/Assalamu['’`]?alaikum\s*(Wr\.?\s*Wb\.?)?/gi, salam);
+  return teks
+    .replace(/Assalamu['’`]?alaikum\s*(Wr\.?\s*Wb\.?)?/gi, salam)
+    .replace(/Alhamdulillah,\s*kebiasaan/gi, 'Puji syukur, kebiasaan')
+    .replace(/insya\s+Allah/gi, 'semoga')
+    .replace(/Barakallahu\s+fiikum\.?/gi, 'Terima kasih atas kerja samanya.');
 }
 
 export default function LaporanMingguan() {
@@ -130,6 +134,7 @@ export default function LaporanMingguan() {
   useEffect(() => {
     load();
   }, [load]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -169,12 +174,6 @@ export default function LaporanMingguan() {
     };
   }, [teacherProfile]);
 
-  useEffect(() => {
-    const clearPrintTarget = () => setPrintTarget(null);
-    window.addEventListener('afterprint', clearPrintTarget);
-    return () => window.removeEventListener('afterprint', clearPrintTarget);
-  }, []);
-
   async function handleResetHabitPhotos(student: StudentRow, habitIndex: number) {
     const habitName = HABITS[habitIndex - 1] ?? `Kebiasaan ${habitIndex}`;
     const confirmReset = window.confirm(
@@ -210,7 +209,6 @@ export default function LaporanMingguan() {
       setResettingKey(null);
     }
   }
-
   const dailySummary = useMemo(() => {
     return students.map((s) => {
       const mine = dailyEntries.filter((e) => e.student_id === s.id && e.entry_date === monitorDate);
@@ -235,8 +233,7 @@ export default function LaporanMingguan() {
 
   const rows: RowView[] = useMemo(() => {
     return students.map((s) => {
-    const agama = getAgamaMurid(s.id, s.nama_madrasah);
-
+      const agama = getAgamaMurid(s.id, s.nama_madrasah);
       const rawReport = reports.find((r) => r.student_id === s.id && r.week_start === targetWeek) ?? null;
       const report = rawReport
         ? { ...rawReport, narrative: sesuaikanSalamNarasi(rawReport.narrative, agama) }
@@ -279,6 +276,7 @@ export default function LaporanMingguan() {
         studentName: student.nama_murid,
         scores: report.scores,
         total: report.total_score,
+        agama,
       });
     } else {
       const live = buildLiveScores(student.id, onlyDate);
@@ -286,6 +284,7 @@ export default function LaporanMingguan() {
         studentName: student.nama_murid,
         scores: live.scores,
         total: live.total,
+        agama,
       });
     }
     return sesuaikanSalamNarasi(rawReco, agama);
@@ -300,12 +299,14 @@ export default function LaporanMingguan() {
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
         total: liveWeekly.total,
+        agama,
       });
     } else if (report) {
       rawText = buildRecommendation({
         studentName: student.nama_murid,
         scores: report.scores,
         total: report.total_score,
+        agama,
       });
     } else {
       const liveWeekly = buildLiveScores(student.id);
@@ -313,6 +314,7 @@ export default function LaporanMingguan() {
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
         total: liveWeekly.total,
+        agama,
       });
     }
 
@@ -328,8 +330,7 @@ export default function LaporanMingguan() {
       setError('Profil Wali Kelas belum diisi. Lengkapi Data Guru terlebih dahulu.');
       return;
     }
-  const agama = getAgamaMurid(student.id, student.nama_madrasah);
-
+    const agama = getAgamaMurid(student.id, student.nama_madrasah);
     const adjustedReport = report
       ? { ...report, narrative: sesuaikanSalamNarasi(report.narrative, agama) }
       : null;
@@ -343,12 +344,11 @@ export default function LaporanMingguan() {
       recommendation: ensureRecommendation(student, adjustedReport),
     };
     setPrintTarget(target);
-    setTimeout(() => window.print(), 350);
+    setTimeout(() => window.print(), 600);
   }
 
   function reminderWaLink(s: StudentRow, habitsDone: number): string {
-   const agama = getAgamaMurid(s.id, s.nama_madrasah);
-
+    const agama = getAgamaMurid(s.id, s.nama_madrasah);
     const salam = buatSalamPembuka(agama);
     const statusText =
       habitsDone === 0
@@ -376,15 +376,14 @@ export default function LaporanMingguan() {
     totalPhotos: number;
     groupedByHabit: { habitIndex: number; habitName: string }[];
   }): string {
- const agama = getAgamaMurid(item.student.id, item.student.nama_madrasah);
-
+    const agama = getAgamaMurid(item.student.id, item.student.nama_madrasah);
     const salam = buatSalamPembuka(agama);
     const doneList =
       item.groupedByHabit.length > 0
         ? item.groupedByHabit.map((g) => `✅ ${g.habitIndex}. ${g.habitName}`).join('\n')
         : '_Belum ada kegiatan yang dilaporkan pada tanggal ini._';
     const liveWeekly = buildLiveScores(item.student.id, monitorDate);
-    const recoText = ensureRecommendation(item.student, null);
+    const recoText = ensureRecommendation(item.student, null, monitorDate);
     const waliName = teacherProfile?.nama_guru
       ? `\n\nHormat kami,\nWali Kelas ${item.student.kelas || teacherProfile.kelas || '-'}\n*${teacherProfile.nama_guru}*`
       : '';
@@ -428,8 +427,7 @@ export default function LaporanMingguan() {
 
       let saved = 0;
       for (const s of students) {
-   const agama = getAgamaMurid(s.id, s.nama_madrasah);
-
+        const agama = getAgamaMurid(s.id, s.nama_madrasah);
         const scores = byStudent.get(s.id) ?? {};
         const capped: Scores = {};
         let total = 0;
@@ -445,6 +443,7 @@ export default function LaporanMingguan() {
           weekStart: weekToArchive,
           scores: capped,
           total,
+          agama,
         });
         const narrative = sesuaikanSalamNarasi(rawNarrative, agama);
         const { error: uErr } = await supabase.from('weekly_reports').upsert(
@@ -576,7 +575,6 @@ export default function LaporanMingguan() {
                       )}
                     </div>
                   </div>
-
                   {item.groupedByHabit.length > 0 && (
                     <div className="mt-3 pt-3 border-t border-slate-200/70 grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {item.groupedByHabit.map((grp) => {
@@ -641,7 +639,7 @@ export default function LaporanMingguan() {
                       <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Rekomendasi AI (dapat disunting)
                       </p>
-                            <textarea
+                      <textarea
                         rows={4}
                         value={recommendations[item.student.id] ?? ''}
                         onChange={(e) =>
@@ -657,7 +655,6 @@ export default function LaporanMingguan() {
           </div>
         )}
       </Card>
-
       {!isReady && (
         <Alert kind="info" message={`Laporan mingguan disiapkan otomatis setiap Minggu pukul 20.00. Saat ini tampil arsip minggu ${weekRangeLabel(targetWeek)}.`} />
       )}
@@ -770,8 +767,8 @@ export default function LaporanMingguan() {
             className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-slate-800 truncate">{previewPhoto.title}</p>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <p className="text-xs sm:text-sm font-bold text-slate-800 truncate pr-2">{previewPhoto.title}</p>
               <button
                 type="button"
                 onClick={() => setPreviewPhoto(null)}
@@ -780,7 +777,7 @@ export default function LaporanMingguan() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <img src={previewPhoto.url} alt={previewPhoto.title} className="w-full max-h-[75vh] object-contain bg-black" />
+            <img src={previewPhoto.url} alt={previewPhoto.title} className="w-full max-h-[75vh] object-contain bg-slate-900" />
           </div>
         </div>
       )}
