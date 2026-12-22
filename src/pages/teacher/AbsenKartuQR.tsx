@@ -122,13 +122,20 @@ const NAMA_BULAN = [
 
 const NAMA_HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
-function getExtraMurid(studentId: string): ExtraMuridInfo {
+function getExtraMurid(studentId: string, rawMadrasah?: string): ExtraMuridInfo {
+  if (rawMadrasah && rawMadrasah.includes('__EXTRA__')) {
+    try {
+      return JSON.parse(rawMadrasah.split('__EXTRA__')[1]) || { agama: 'Islam' };
+    } catch {
+      // Lanjut cek localStorage
+    }
+  }
   try {
     const raw = localStorage.getItem('kaih_murid_extra_v1');
-    if (!raw) return {};
-    return JSON.parse(raw)[studentId] || {};
+    if (!raw) return { agama: 'Islam' };
+    return JSON.parse(raw)[studentId] || { agama: 'Islam' };
   } catch {
-    return {};
+    return { agama: 'Islam' };
   }
 }
 
@@ -417,7 +424,7 @@ export default function AbsenKartuQR() {
 
   function buildWaUrl(student: StudentCardRow, currentMode: AbsenMode, jam: string): string {
     const kelasLabel = profile?.kelas || student.kelas || '-';
-    const extra = getExtraMurid(student.id);
+const extra = getExtraMurid(student.id, student.nama_madrasah);
     const salam = buatSalamPembuka(extra.agama, jam);
     const pesan =
       currentMode === 'masuk'
@@ -872,7 +879,8 @@ export default function AbsenKartuQR() {
               `}</style>
               <div className="grid-kartu-pelajar">
                 {students.map((s) => {
-                  const extra = getExtraMurid(s.id);
+               const extra = getExtraMurid(s.id, s.nama_madrasah);
+
                   return (
                     <div
                       key={s.id}
