@@ -901,7 +901,6 @@ export default function AbsenKartuQR() {
                           <span className="font-semibold">NISN</span>
                           <span>: {extra.nisn || '-'}</span>
                           <span className="font-semibold">Agama</span>
-                          <span className="font-semibold">Agama</span>
                           <span>: {extra.agama || 'Islam'}</span>
                           <span className="font-semibold">Kelas</span>
                           <span>: {profile?.kelas || s.kelas || '-'}</span>
