@@ -60,14 +60,6 @@ function getAgamaMurid(studentId: string, rawMadrasah?: string): string {
     return 'Islam';
   }
 }
-  try {
-    const raw = localStorage.getItem('kaih_murid_extra_v1');
-    if (!raw) return 'Islam';
-    return JSON.parse(raw)[studentId]?.agama || 'Islam';
-  } catch {
-    return 'Islam';
-  }
-}
 
 function buatSalamPembuka(agama?: string): string {
   if (!agama || agama.trim().toLowerCase() === 'islam') {
@@ -367,8 +359,8 @@ export default function LaporanMingguan() {
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(text)].join('/');
   }
 
-const agama = getAgamaMurid(row.student.id, row.student.nama_madrasah);
-    const agama = getAgamaMurid(row.student.id);
+  function waLink(row: RowView): string {
+    const agama = getAgamaMurid(row.student.id, row.student.nama_madrasah);
     const salam = buatSalamPembuka(agama);
     const reco = ensureRecommendation(row.student, row.report);
     const recoText = reco ? `\n*Rekomendasi Pembinaan:*\n${reco}` : '';
