@@ -44,6 +44,34 @@ interface RowView {
   missingWa: boolean;
 }
 
+function getAgamaMurid(studentId: string): string {
+  try {
+    const raw = localStorage.getItem('kaih_murid_extra_v1');
+    if (!raw) return 'Islam';
+    return JSON.parse(raw)[studentId]?.agama || 'Islam';
+  } catch {
+    return 'Islam';
+  }
+}
+
+function buatSalamPembuka(agama?: string): string {
+  if (!agama || agama.trim().toLowerCase() === 'islam') {
+    return "Assalamu'alaikum Wr. Wb.";
+  }
+  const jam = new Date().getHours();
+  if (jam >= 4 && jam < 11) return 'Selamat Pagi';
+  if (jam >= 11 && jam < 15) return 'Selamat Siang';
+  if (jam >= 15 && jam < 18) return 'Selamat Sore';
+  return 'Selamat Malam';
+}
+
+function sesuaikanSalamNarasi(teks: string, agama?: string): string {
+  if (!teks) return '';
+  if (!agama || agama.trim().toLowerCase() === 'islam') return teks;
+  const salam = buatSalamPembuka(agama);
+  return teks.replace(/Assalamu['’`]?alaikum\s*(Wr\.?\s*Wb\.?)?/gi, salam);
+}
+
 export default function LaporanMingguan() {
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [reports, setReports] = useState<StoredReport[]>([]);
@@ -95,8 +123,6 @@ export default function LaporanMingguan() {
   useEffect(() => {
     load();
   }, [load]);
-
-  // Ambil URL gambar untuk foto-foto pada tanggal yang sedang dipantau guru
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -182,7 +208,6 @@ export default function LaporanMingguan() {
     return students.map((s) => {
       const mine = dailyEntries.filter((e) => e.student_id === s.id && e.entry_date === monitorDate);
       const uniqueHabits = new Set(mine.map((m) => m.habit_index));
-      // Kelompokkan foto berdasarkan habit_index (1..7)
       const groupedByHabit: { habitIndex: number; habitName: string; photos: DailyEntry[] }[] = [];
       HABITS.forEach((hName, idx) => {
         const hIdx = idx + 1;
@@ -203,12 +228,16 @@ export default function LaporanMingguan() {
 
   const rows: RowView[] = useMemo(() => {
     return students.map((s) => {
-      const report = reports.find((r) => r.student_id === s.id && r.week_start === targetWeek) ?? null;
+      const agama = getAgamaMurid(s.id);
+      const rawReport = reports.find((r) => r.student_id === s.id && r.week_start === targetWeek) ?? null;
+      const report = rawReport
+        ? { ...rawReport, narrative: sesuaikanSalamNarasi(rawReport.narrative, agama) }
+        : null;
       return { student: s, report, ready: !!report, missingWa: !s.wa_ortu };
     });
   }, [students, reports, targetWeek]);
 
-    function buildLiveScores(studentId: string, onlyDate?: string): { scores: Scores; total: number } {
+  function buildLiveScores(studentId: string, onlyDate?: string): { scores: Scores; total: number } {
     const filtered = dailyEntries.filter(
       (e) => e.student_id === studentId && (!onlyDate || e.entry_date <= onlyDate)
     );
@@ -251,8 +280,7 @@ export default function LaporanMingguan() {
   function generateRecommendation(student: StudentRow, report: StoredReport | null, mode: 'harian' | 'mingguan' = 'mingguan') {
     let text = '';
     if (mode === 'harian') {
-   const liveWeekly = buildLiveScores(student.id, monitorDate);
-
+      const liveWeekly = buildLiveScores(student.id, monitorDate);
       text = buildRecommendation({
         studentName: student.nama_murid,
         scores: liveWeekly.scores,
@@ -279,60 +307,73 @@ export default function LaporanMingguan() {
       `Rekomendasi AI (${mode === 'harian' ? `Harian ${monitorDate}` : 'Mingguan'}) untuk ${student.nama_murid} telah dibuat. Anda dapat menyunting teksnya.`
     );
   }
-
-
   function printReport(student: StudentRow, report: StoredReport | null) {
     if (!teacherProfile) {
       setError('Profil Wali Kelas belum diisi. Lengkapi Data Guru terlebih dahulu.');
       return;
     }
+    const agama = getAgamaMurid(student.id);
+    const adjustedReport = report
+      ? { ...report, narrative: sesuaikanSalamNarasi(report.narrative, agama) }
+      : null;
+
     const target: PrintableReportData = {
       profile: teacherProfile,
       qrCodes: teacherQrCodes,
       student,
-      report,
+      report: adjustedReport,
       dailyDate: monitorDate,
-      recommendation: ensureRecommendation(student, report),
+      recommendation: ensureRecommendation(student, adjustedReport),
     };
     setPrintTarget(target);
-       setTimeout(() => window.print(), 350);
-
+    setTimeout(() => window.print(), 350);
   }
 
   function reminderWaLink(s: StudentRow, habitsDone: number): string {
+    const agama = getAgamaMurid(s.id);
+    const salam = buatSalamPembuka(agama);
     const statusText =
       habitsDone === 0
         ? `belum mengirimkan foto kegiatan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) untuk tanggal ${monitorDate}`
         : `baru melaporkan ${habitsDone} dari 7 kebiasaan (7 KAIH) untuk tanggal ${monitorDate}`;
-    const text = `Assalamu'alaikum Bapak/Ibu Orang Tua dari *${s.nama_murid}* (Kelas ${s.kelas || '-'}).\n\nMengingatkan dengan hormat, ananda ${statusText}. Mohon berkenan mendampingi ananda untuk memotret dan mengirim laporan kegiatannya hari ini. Terima kasih.`;
-    return `https://wa.me/${s.wa_ortu}?text=${encodeURIComponent(text)}`;
+    const text = `${salam} Bapak/Ibu Orang Tua dari *${s.nama_murid}* (Kelas ${s.kelas || teacherProfile?.kelas || '-'}).\n\nMengingatkan dengan hormat, ananda ${statusText}. Mohon berkenan mendampingi ananda untuk memotret dan mengirim laporan kegiatannya hari ini. Terima kasih.`;
+    const cleanWa = s.wa_ortu.replace(/[^0-9]/g, '');
+    return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(text)].join('/');
   }
 
   function waLink(row: RowView): string {
+    const agama = getAgamaMurid(row.student.id);
+    const salam = buatSalamPembuka(agama);
     const reco = ensureRecommendation(row.student, row.report);
     const recoText = reco ? `\n*Rekomendasi Pembinaan:*\n${reco}` : '';
-    const text = `*Laporan Mingguan 7 KAIH*\n${row.student.nama_murid} — Minggu ${weekRangeLabel(targetWeek)}\n\n${row.report?.narrative ?? ''}${recoText}`;
-    return `https://wa.me/${row.student.wa_ortu}?text=${encodeURIComponent(text)}`;
+    const narasi = sesuaikanSalamNarasi(row.report?.narrative ?? '', agama);
+    const text = `${salam}\n\n*Laporan Mingguan 7 KAIH*\n${row.student.nama_murid} — Minggu ${weekRangeLabel(targetWeek)}\n\n${narasi}${recoText}`;
+    const cleanWa = row.student.wa_ortu.replace(/[^0-9]/g, '');
+    return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(text)].join('/');
   }
+
   function dailyReportWaLink(item: {
     student: StudentRow;
     habitsCompleted: number;
     totalPhotos: number;
     groupedByHabit: { habitIndex: number; habitName: string }[];
   }): string {
+    const agama = getAgamaMurid(item.student.id);
+    const salam = buatSalamPembuka(agama);
     const doneList =
       item.groupedByHabit.length > 0
         ? item.groupedByHabit.map((g) => `✅ ${g.habitIndex}. ${g.habitName}`).join('\n')
         : '_Belum ada kegiatan yang dilaporkan pada tanggal ini._';
-const liveWeekly = buildLiveScores(item.student.id, monitorDate);
+    const liveWeekly = buildLiveScores(item.student.id, monitorDate);
     const recoText = ensureRecommendation(item.student, null);
     const waliName = teacherProfile?.nama_guru
       ? `\n\nHormat kami,\nWali Kelas ${item.student.kelas || teacherProfile.kelas || '-'}\n*${teacherProfile.nama_guru}*`
       : '';
     const text =
+      `${salam}\n\n` +
       `*Laporan Harian & Akumulasi Mingguan 7 KAIH*\n` +
       `Nama Murid: *${item.student.nama_murid}*\n` +
-      `Kelas: ${item.student.kelas || '-'}\n` +
+      `Kelas: ${item.student.kelas || teacherProfile?.kelas || '-'}\n` +
       `Tanggal Pantauan: ${monitorDate}\n` +
       `Capaian Hari Ini: *${item.habitsCompleted}/7 Kebiasaan* (${item.totalPhotos} foto)\n` +
       `Akumulasi Minggu Ini: *${liveWeekly.total}/49 Poin*\n\n` +
@@ -368,6 +409,7 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
 
       let saved = 0;
       for (const s of students) {
+        const agama = getAgamaMurid(s.id);
         const scores = byStudent.get(s.id) ?? {};
         const capped: Scores = {};
         let total = 0;
@@ -376,18 +418,19 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
           capped[String(i + 1)] = v;
           total += v;
         });
-        const narrative = buildNarrative({
+        const rawNarrative = buildNarrative({
           studentName: s.nama_murid,
-          className: s.kelas,
-          madrasah: s.nama_madrasah,
+          className: s.kelas || teacherProfile?.kelas || '-',
+          madrasah: s.nama_madrasah || teacherProfile?.nama_madrasah || '-',
           weekStart: weekToArchive,
           scores: capped,
           total,
         });
+        const narrative = sesuaikanSalamNarasi(rawNarrative, agama);
         const { error: uErr } = await supabase.from('weekly_reports').upsert(
           { student_id: s.id, week_start: weekToArchive, scores: capped, total_score: total, narrative },
           { onConflict: 'student_id,week_start' }
-         );
+        );
         if (uErr) throw uErr;
         saved++;
       }
@@ -399,7 +442,6 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
       setArchiving(false);
     }
   }
-
   if (loading) return <Spinner />;
 
   const alreadySentCount = dailySummary.filter((d) => d.habitsCompleted > 0).length;
@@ -466,12 +508,12 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                         )}
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Kelas {item.student.kelas || '-'} · {item.student.wa_ortu ? `WA: ${item.student.wa_ortu}` : 'Nomor WA belum diisi'}
+                        Kelas {item.student.kelas || teacherProfile?.kelas || '-'} · {item.student.wa_ortu ? `WA: ${item.student.wa_ortu}` : 'Nomor WA belum diisi'}
                       </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                            <Button
+                      <Button
                         variant="secondary"
                         onClick={() => generateRecommendation(item.student, rows.find((row) => row.student.id === item.student.id)?.report ?? null, 'harian')}
                         className="!text-xs !px-3 !py-2"
@@ -497,7 +539,7 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                           </Button>
                         </a>
                       )}
-                                            {item.student.wa_ortu && (
+                      {item.student.wa_ortu && (
                         <a
                           href={dailyReportWaLink(item)}
                           target="_blank"
@@ -512,7 +554,6 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                           </Button>
                         </a>
                       )}
-
                     </div>
                   </div>
 
@@ -575,12 +616,12 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                       })}
                     </div>
                   )}
-                                    {recommendations[item.student.id] !== undefined && (
+                  {recommendations[item.student.id] !== undefined && (
                     <div className="mt-3 pt-3 border-t border-slate-200/70">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
                         <Sparkles className="w-3.5 h-3.5 text-sky-600" /> Rekomendasi AI (dapat disunting)
                       </p>
-                      <textarea
+                            <textarea
                         rows={4}
                         value={recommendations[item.student.id] ?? ''}
                         onChange={(e) =>
@@ -590,13 +631,13 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                       />
                     </div>
                   )}
-
                 </div>
               );
             })}
           </div>
         )}
       </Card>
+
       {!isReady && (
         <Alert kind="info" message={`Laporan mingguan disiapkan otomatis setiap Minggu pukul 20.00. Saat ini tampil arsip minggu ${weekRangeLabel(targetWeek)}.`} />
       )}
@@ -634,7 +675,7 @@ const liveWeekly = buildLiveScores(item.student.id, monitorDate);
                       )}
                     </p>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Kelas {row.student.kelas || '-'} · Total {row.report?.total_score ?? 0}/49
+                      Kelas {row.student.kelas || teacherProfile?.kelas || '-'} · Total {row.report?.total_score ?? 0}/49
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">
