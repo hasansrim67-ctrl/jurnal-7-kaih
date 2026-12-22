@@ -48,6 +48,7 @@ export default function Dashboard() {
             <div className="leading-tight min-w-0">
               <p className="font-bold text-slate-900 text-sm sm:text-lg">Portal Guru 7 KAIH</p>
               <p className="text-[11px] sm:text-xs text-slate-500 truncate">{session.user.email}</p>
+              <p className="text-[10px] font-mono text-emerald-700">ID: {session.user.id.slice(0, 8)}</p>
             </div>
           </div>
 
