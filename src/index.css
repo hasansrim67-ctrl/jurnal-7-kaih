@@ -65,8 +65,8 @@ body {
     overflow: visible !important;
   }
 
-  body * {
-    visibility: hidden !important;
+  #root {
+    display: none !important;
   }
 
   .printable-report,
@@ -76,10 +76,7 @@ body {
 
   .printable-report {
     display: block !important;
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
+    position: static !important;
     width: 100% !important;
     color: #17201e;
     font-family: Arial, sans-serif;
