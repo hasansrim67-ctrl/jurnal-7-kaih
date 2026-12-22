@@ -31,6 +31,12 @@ interface StudentCardRow {
   wa_ortu: string;
 }
 
+interface ExtraMuridInfo {
+  ttl?: string;
+  nisn?: string;
+  agama?: string;
+}
+
 type AbsenMode = 'masuk' | 'pulang';
 type StatusAbsen = 'H' | 'S' | 'I';
 
@@ -116,6 +122,27 @@ const NAMA_BULAN = [
 
 const NAMA_HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
+function getExtraMurid(studentId: string): ExtraMuridInfo {
+  try {
+    const raw = localStorage.getItem('kaih_murid_extra_v1');
+    if (!raw) return {};
+    return JSON.parse(raw)[studentId] || {};
+  } catch {
+    return {};
+  }
+}
+
+function buatSalamPembuka(agama?: string, jamStr?: string): string {
+  if (!agama || agama.trim().toLowerCase() === 'islam') {
+    return "Assalamu'alaikum Wr. Wb.";
+  }
+  const jamAngka = jamStr ? Number(jamStr.split(/[.:]/)[0]) : new Date().getHours();
+  if (jamAngka >= 4 && jamAngka < 11) return 'Selamat Pagi';
+  if (jamAngka >= 11 && jamAngka < 15) return 'Selamat Siang';
+  if (jamAngka >= 15 && jamAngka < 18) return 'Selamat Sore';
+  return 'Selamat Malam';
+}
+
 async function toDataUrl(url: string): Promise<string> {
   const res = await fetch(url);
   const blob = await res.blob();
@@ -138,13 +165,12 @@ function jamSekarangWita(): string {
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
-
 export default function AbsenKartuQR() {
   const [subTab, setSubTab] = useState<'scan' | 'kartu' | 'rekap'>('scan');
   const [students, setStudents] = useState<StudentCardRow[]>([]);
   const [profile, setProfile] = useState<TeacherProfile | null>(null);
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
-    const [qrTtd, setQrTtd] = useState<{ kepsek: string; guru: string }>({ kepsek: '', guru: '' });
+  const [qrTtd, setQrTtd] = useState<{ kepsek: string; guru: string }>({ kepsek: '', guru: '' });
 
   const [logos, setLogos] = useState({ tikep: '/LAMBANG_TIKEP.png', tutwuri: '/Tutwuri.png' });
   const [loading, setLoading] = useState(true);
@@ -176,10 +202,16 @@ export default function AbsenKartuQR() {
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const cooldownRef = useRef<string>('');
+  const absenMapRef = useRef<Record<string, Record<string, CatatanAbsen>>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    absenMapRef.current = absenMap;
+  }, [absenMap]);
 
   const storageKeyAbsen = useMemo(() => `kaih_absensi_v1_${profile?.id || 'default'}`, [profile?.id]);
   const storageKeyLibur = useMemo(() => `kaih_hari_libur_v1_${profile?.id || 'default'}`, [profile?.id]);
+
   useEffect(() => {
     let active = true;
     (async () => {
@@ -201,7 +233,6 @@ export default function AbsenKartuQR() {
       setProfile(tData);
       setLogos({ tikep, tutwuri });
 
-      // Muat data absensi & libur dari Cloud Supabase agar sinkron antar-HP
       if (tData?.id) {
         const [attRes, holRes] = await Promise.all([
           supabase.from('qr_attendance').select('student_id, tanggal, status, jam_masuk, jam_pulang').eq('teacher_id', tData.id),
@@ -262,7 +293,6 @@ export default function AbsenKartuQR() {
       active = false;
     };
   }, []);
-
   function simpanAbsenKeStorage(nextData: Record<string, Record<string, CatatanAbsen>>) {
     setAbsenMap(nextData);
     try {
@@ -299,7 +329,7 @@ export default function AbsenKartuQR() {
 
   function catatScanOtomatis(studentId: string, currentMode: AbsenMode, jam: string) {
     const tgl = todayJakarta();
-    const prevTgl = absenMap[tgl] ?? {};
+    const prevTgl = absenMapRef.current[tgl] ?? {};
     const prevStudent = prevTgl[studentId];
 
     const updatedStudent: CatatanAbsen =
@@ -308,7 +338,7 @@ export default function AbsenKartuQR() {
         : { status: prevStudent?.status || 'H', jamMasuk: prevStudent?.jamMasuk, jamPulang: jam };
 
     simpanAbsenKeStorage({
-      ...absenMap,
+      ...absenMapRef.current,
       [tgl]: { ...prevTgl, [studentId]: updatedStudent },
     });
 
@@ -386,14 +416,17 @@ export default function AbsenKartuQR() {
   }, []);
 
   function buildWaUrl(student: StudentCardRow, currentMode: AbsenMode, jam: string): string {
-    const kelasLabel = student.kelas || profile?.kelas || '-';
+    const kelasLabel = profile?.kelas || student.kelas || '-';
+    const extra = getExtraMurid(student.id);
+    const salam = buatSalamPembuka(extra.agama, jam);
     const pesan =
       currentMode === 'masuk'
-        ? `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu saat ini sudah berada di Sekolah pada pukul ${jam}. Terima kasih.`
-        : `Assalamu'alaikum Wr. Wb. Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu sudah pulang dari sekolah pada pukul ${jam}. Terima kasih.`;
+        ? `${salam} Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu saat ini sudah berada di Sekolah pada pukul ${jam}. Terima kasih.`
+        : `${salam} Yth. Orang Tua/Wali dari ${student.nama_murid} (Kelas ${kelasLabel}), menginformasikan bahwa Putra/Putri Bapak/Ibu sudah pulang dari sekolah pada pukul ${jam}. Terima kasih.`;
     const cleanWa = student.wa_ortu.replace(/[^0-9]/g, '');
     return ['https://wa.me', cleanWa + '?text=' + encodeURIComponent(pesan)].join('/');
   }
+
   function ucapkanSuaraAbsen(namaMurid: string, currentMode: AbsenMode, onSelesai?: () => void) {
     let sudahPindah = false;
     const lanjutkan = () => {
@@ -428,7 +461,6 @@ export default function AbsenKartuQR() {
       const suaraIndo = daftarSuara.find((v) => v.lang.toLowerCase().includes('id'));
       if (suaraIndo) ucapan.voice = suaraIndo;
 
-      // Cadangan pengaman maksimal 6 detik jika HP sedang mode senyap/gagal event onend
       const timerCadangan = setTimeout(lanjutkan, 6000);
 
       ucapan.onend = () => {
@@ -441,7 +473,6 @@ export default function AbsenKartuQR() {
         lanjutkan();
       };
 
-      // Beri jeda 150ms agar browser siap memutar audio setelah tombol/kamera aktif
       setTimeout(() => {
         synth.resume();
         synth.speak(ucapan);
@@ -450,10 +481,8 @@ export default function AbsenKartuQR() {
       lanjutkan();
     }
   }
-
   async function startScanner() {
     setScanError('');
-    // Bangunkan kembali mesin suara browser setiap kali tombol Mulai Scan ditekan
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.resume();
       window.speechSynthesis.getVoices();
@@ -490,6 +519,31 @@ export default function AbsenKartuQR() {
             return;
           }
 
+          const tglHariIni = todayJakarta();
+          const catatanHariIni = absenMapRef.current[tglHariIni]?.[matched.id];
+
+          if (mode === 'masuk' && catatanHariIni?.jamMasuk && catatanHariIni.jamMasuk !== '-') {
+            cooldownRef.current = key;
+            setTimeout(() => {
+              cooldownRef.current = '';
+            }, 3000);
+            setScanError(
+              `Ananda ${matched.nama_murid} sudah melakukan Absen Masuk hari ini pada pukul ${catatanHariIni.jamMasuk}. Tidak bisa scan masuk 2 kali, silakan ubah ke Absen Pulang.`
+            );
+            return;
+          }
+
+          if (mode === 'pulang' && catatanHariIni?.jamPulang && catatanHariIni.jamPulang !== '-') {
+            cooldownRef.current = key;
+            setTimeout(() => {
+              cooldownRef.current = '';
+            }, 3000);
+            setScanError(
+              `Ananda ${matched.nama_murid} sudah melakukan Absen Pulang hari ini pada pukul ${catatanHariIni.jamPulang}. Tidak bisa scan pulang 2 kali.`
+            );
+            return;
+          }
+
           cooldownRef.current = key;
           setTimeout(() => {
             cooldownRef.current = '';
@@ -506,7 +560,6 @@ export default function AbsenKartuQR() {
           scannerRef.current = null;
           setScanning(false);
 
-          // Mainkan suara sampai selesai, BARU buka WhatsApp otomatis
           ucapkanSuaraAbsen(matched.nama_murid, mode, () => {
             if (waUrl) {
               window.location.href = waUrl;
@@ -675,7 +728,10 @@ export default function AbsenKartuQR() {
           <div className="grid grid-cols-2 gap-3 my-4">
             <button
               type="button"
-              onClick={() => setMode('masuk')}
+              onClick={() => {
+                setMode('masuk');
+                setScanError('');
+              }}
               className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3.5 text-sm font-bold transition ${
                 mode === 'masuk'
                   ? 'border-sky-600 bg-sky-50 text-sky-800 shadow-sm'
@@ -686,7 +742,10 @@ export default function AbsenKartuQR() {
             </button>
             <button
               type="button"
-              onClick={() => setMode('pulang')}
+              onClick={() => {
+                setMode('pulang');
+                setScanError('');
+              }}
               className={`flex items-center justify-center gap-2 rounded-2xl border-2 p-3.5 text-sm font-bold transition ${
                 mode === 'pulang'
                   ? 'border-indigo-600 bg-indigo-50 text-indigo-800 shadow-sm'
@@ -723,7 +782,7 @@ export default function AbsenKartuQR() {
               <div>
                 <p className="font-bold text-emerald-900 flex items-center gap-1.5 text-sm sm:text-base">
                   <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                  Berhasil Scan: {lastScan.student.nama_murid} (Kelas {lastScan.student.kelas || profile?.kelas || '-'})
+                  Berhasil Scan: {lastScan.student.nama_murid} (Kelas {profile?.kelas || lastScan.student.kelas || '-'})
                 </p>
                 <p className="text-xs text-emerald-700 mt-0.5">
                   Status: {lastScan.mode === 'masuk' ? 'Absen Masuk (Pagi) — Tercatat Hadir (•)' : 'Absen Pulang (Siang)'} · Pukul {lastScan.jam}
@@ -743,7 +802,7 @@ export default function AbsenKartuQR() {
         </Card>
       )}
 
-       {subTab === 'kartu' && (
+      {subTab === 'kartu' && (
         <Card className="print:!border-0 print:!shadow-none print:!p-0 print:!bg-transparent">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
             <SectionTitle
@@ -812,82 +871,66 @@ export default function AbsenKartuQR() {
                 }
               `}</style>
               <div className="grid-kartu-pelajar">
-                {students.map((s) => (
-                  <div
-                    key={s.id}
-                    style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
-                    className="item-kartu-pelajar border-2 border-slate-800 rounded-xl p-2 bg-white text-black shadow-sm"
-                  >
-                    <div className="flex items-center justify-between gap-1.5 border-b-2 border-double border-black pb-1 mb-0.5">
-                      <img src={logos.tikep} alt="Tidore" className="w-7 h-7 object-contain shrink-0" />
-                      <div className="text-center flex-1 leading-tight">
-                        <p className="text-[7.5px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
-                        <p className="text-[8.5px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
-                        <p className="text-[8.5px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
-                        <p className="text-[6.5px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
+                {students.map((s) => {
+                  const extra = getExtraMurid(s.id);
+                  return (
+                    <div
+                      key={s.id}
+                      style={{ breakInside: 'avoid', pageBreakInside: 'avoid' }}
+                      className="item-kartu-pelajar border-2 border-slate-800 rounded-xl p-2 bg-white text-black shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 border-b-2 border-double border-black pb-1 mb-0.5">
+                        <img src={logos.tikep} alt="Tidore" className="w-7 h-7 object-contain shrink-0" />
+                        <div className="text-center flex-1 leading-tight">
+                          <p className="text-[7.5px] font-bold">PEMERINTAH KOTA TIDORE KEPULAUAN</p>
+                          <p className="text-[8.5px] font-bold tracking-widest">DINAS PENDIDIKAN</p>
+                          <p className="text-[8.5px] font-extrabold uppercase">{profile?.nama_madrasah || s.nama_madrasah || 'SEKOLAH'}</p>
+                          <p className="text-[6.5px] text-slate-700 line-clamp-1">{profile?.alamat_sekolah || '-'}</p>
+                        </div>
+                        <img src={logos.tutwuri} alt="Tut Wuri" className="w-7 h-7 object-contain shrink-0" />
                       </div>
-                      <img src={logos.tutwuri} alt="Tut Wuri" className="w-7 h-7 object-contain shrink-0" />
-                    </div>
 
-                    <p className="text-center font-bold text-[8.5px] underline my-0.5">KARTU PELAJAR &amp; ABSENSI QR</p>
+                      <p className="text-center font-bold text-[8.5px] underline my-0.5">KARTU PELAJAR &amp; ABSENSI QR</p>
 
-                    <div className="flex items-center justify-between gap-2">
-                      {(() => {
-                        let extra: { ttl?: string; nisn?: string } = {};
-                        try {
-                          const raw = localStorage.getItem('kaih_murid_extra_v1');
-                          if (raw) extra = JSON.parse(raw)[s.id] || {};
-                        } catch {
-                          extra = {};
-                        }
-                        return (
-                          <table className="text-[8px] leading-tight">
-                            <tbody>
-                              <tr>
-                                <td className="pr-1.5 font-semibold whitespace-nowrap">Nama Murid</td>
-                                <td className="font-bold">: {s.nama_murid}</td>
-                              </tr>
-                              <tr>
-                                <td className="pr-1.5 font-semibold whitespace-nowrap">TTL</td>
-                                <td>: {extra.ttl || '-'}</td>
-                              </tr>
-                              <tr>
-                                <td className="pr-1.5 font-semibold whitespace-nowrap">NISN</td>
-                                <td>: {extra.nisn || '-'}</td>
-                              </tr>
-                              <tr>
-                                <td className="pr-1.5 font-semibold whitespace-nowrap">Kelas</td>
-                                <td>: {s.kelas || profile?.kelas || '-'}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        );
-                      })()}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="grid grid-cols-[54px_1fr] gap-x-1 text-[8px] leading-tight">
+                          <span className="font-semibold">Nama Murid</span>
+                          <span className="font-bold">: {s.nama_murid}</span>
+                          <span className="font-semibold">TTL</span>
+                          <span>: {extra.ttl || '-'}</span>
+                          <span className="font-semibold">NISN</span>
+                          <span>: {extra.nisn || '-'}</span>
+                          <span className="font-semibold">Agama</span>
+                          <span className="font-semibold">Agama</span>
+                          <span>: {extra.agama || 'Islam'}</span>
+                          <span className="font-semibold">Kelas</span>
+                          <span>: {profile?.kelas || s.kelas || '-'}</span>
+                        </div>
 
-                      <div className="flex flex-col items-center shrink-0">
-                        {qrMap[s.id] && (
-                          <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-16 h-16 border border-slate-300 p-0.5" />
-                        )}
-                        <span className="text-[6.5px] text-slate-500">Scan Absen</span>
+                        <div className="flex flex-col items-center shrink-0">
+                          {qrMap[s.id] && (
+                            <img src={qrMap[s.id]} alt={`QR ${s.nama_murid}`} className="w-16 h-16 border border-slate-300 p-0.5" />
+                          )}
+                          <span className="text-[6.5px] text-slate-500">Scan Absen</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-0.5 pt-0.5 border-t border-slate-200 flex justify-end">
+                        <div className="text-center text-[7px] leading-tight">
+                          <p>Tidore, {formatDateID(todayJakarta())}</p>
+                          <p>Kepala Sekolah,</p>
+                          <p className="font-bold underline mt-2.5">{profile?.nama_kepala_sekolah || '.........................'}</p>
+                          <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="mt-0.5 pt-0.5 border-t border-slate-200 flex justify-end">
-                      <div className="text-center text-[7px] leading-tight">
-                        <p>Tidore, {formatDateID(todayJakarta())}</p>
-                        <p>Kepala Sekolah,</p>
-                        <p className="font-bold underline mt-2.5">{profile?.nama_kepala_sekolah || '.........................'}</p>
-                        <p>NIP. {profile?.nip_kepala_sekolah || '-'}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
         </Card>
       )}
-
       {subTab === 'rekap' && (
         <div className="space-y-4">
           <Card className="print:hidden">
@@ -993,7 +1036,6 @@ export default function AbsenKartuQR() {
                 )}
               </div>
             )}
-
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
               <div className="flex gap-2">
                 <Button
@@ -1078,8 +1120,7 @@ export default function AbsenKartuQR() {
           </Card>
 
           <Card>
-           <div className="printable-report !block !static bg-white text-black">
-
+            <div className="printable-report !block !static bg-white text-black">
               <style>{`
                 @media print {
                   @page {
@@ -1124,7 +1165,6 @@ export default function AbsenKartuQR() {
                   )}
                 </p>
               </div>
-
               {students.length === 0 ? (
                 <EmptyState
                   icon={<Users className="w-7 h-7" />}
@@ -1136,18 +1176,12 @@ export default function AbsenKartuQR() {
                   <table className="w-full border-collapse border border-black text-[10px]">
                     <thead>
                       <tr className="bg-slate-100">
-                        <th rowSpan={2} className="border border-black px-1.5 py-1 text-center w-7">
-                          No
-                        </th>
-                        <th rowSpan={2} className="border border-black px-2 py-1 text-left min-w-[140px]">
-                          Nama Murid
-                        </th>
+                        <th rowSpan={2} className="border border-black px-1.5 py-1 text-center w-7">No</th>
+                        <th rowSpan={2} className="border border-black px-2 py-1 text-left min-w-[140px]">Nama Murid</th>
                         <th colSpan={dataBulanIni.jumlahHari} className="border border-black py-1 text-center">
                           Tanggal ({NAMA_BULAN[selectedMonth - 1]} {selectedYear})
                         </th>
-                        <th colSpan={4} className="border border-black py-1 text-center bg-sky-50">
-                          Jumlah
-                        </th>
+                        <th colSpan={4} className="border border-black py-1 text-center bg-sky-50">Jumlah</th>
                       </tr>
                       <tr className="bg-slate-100">
                         {dataBulanIni.daftarTanggal.map((t) => (
@@ -1162,21 +1196,10 @@ export default function AbsenKartuQR() {
                             <div className="text-[7px] font-normal">{t.hariSingkat[0]}</div>
                           </th>
                         ))}
-                        <th className="border border-black px-1 py-0.5 text-center bg-emerald-100 font-bold w-7" title="Hadir">
-                          H
-                        </th>
-                        <th className="border border-black px-1 py-0.5 text-center bg-amber-100 font-bold w-7" title="Sakit">
-                          S
-                        </th>
-                        <th className="border border-black px-1 py-0.5 text-center bg-sky-100 font-bold w-7" title="Izin">
-                          I
-                        </th>
-                        <th
-                          className="border border-black px-1 py-0.5 text-center bg-rose-100 font-bold w-7"
-                          title="Tanpa Keterangan (Alpa)"
-                        >
-                          TK
-                        </th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-emerald-100 font-bold w-7" title="Hadir">H</th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-amber-100 font-bold w-7" title="Sakit">S</th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-sky-100 font-bold w-7" title="Izin">I</th>
+                        <th className="border border-black px-1 py-0.5 text-center bg-rose-100 font-bold w-7" title="Tanpa Keterangan (Alpa)">TK</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1193,11 +1216,7 @@ export default function AbsenKartuQR() {
                             {dataBulanIni.daftarTanggal.map((t) => {
                               if (t.isLibur) {
                                 return (
-                                  <td
-                                    key={t.tglNum}
-                                    title={t.alasan}
-                                    className="border border-black text-center bg-rose-100 text-rose-700 font-bold"
-                                  >
+                                  <td key={t.tglNum} title={t.alasan} className="border border-black text-center bg-rose-100 text-rose-700 font-bold">
                                     -
                                   </td>
                                 );
@@ -1207,11 +1226,7 @@ export default function AbsenKartuQR() {
                               if (rec?.status === 'H') {
                                 countH++;
                                 return (
-                                  <td
-                                    key={t.tglNum}
-                                    title={`Hadir (${rec.jamMasuk || 'Scan QR'})`}
-                                    className="border border-black text-center font-extrabold text-sm leading-none text-emerald-800"
-                                  >
+                                  <td key={t.tglNum} title={`Hadir (${rec.jamMasuk || 'Scan QR'})`} className="border border-black text-center font-extrabold text-sm leading-none text-emerald-800">
                                     •
                                   </td>
                                 );
@@ -1219,10 +1234,7 @@ export default function AbsenKartuQR() {
                               if (rec?.status === 'S') {
                                 countS++;
                                 return (
-                                  <td
-                                    key={t.tglNum}
-                                    className="border border-black text-center font-bold bg-amber-100 text-amber-900"
-                                  >
+                                  <td key={t.tglNum} className="border border-black text-center font-bold bg-amber-100 text-amber-900">
                                     S
                                   </td>
                                 );
@@ -1230,10 +1242,7 @@ export default function AbsenKartuQR() {
                               if (rec?.status === 'I') {
                                 countI++;
                                 return (
-                                  <td
-                                    key={t.tglNum}
-                                    className="border border-black text-center font-bold bg-sky-100 text-sky-900"
-                                  >
+                                  <td key={t.tglNum} className="border border-black text-center font-bold bg-sky-100 text-sky-900">
                                     I
                                   </td>
                                 );
@@ -1242,11 +1251,7 @@ export default function AbsenKartuQR() {
                               if (t.sudahLewatAtauHariIni) {
                                 countTK++;
                                 return (
-                                  <td
-                                    key={t.tglNum}
-                                    title="Tanpa Keterangan"
-                                    className="border border-black text-center font-bold text-rose-600"
-                                  >
+                                  <td key={t.tglNum} title="Tanpa Keterangan" className="border border-black text-center font-bold text-rose-600">
                                     A
                                   </td>
                                 );
@@ -1257,9 +1262,7 @@ export default function AbsenKartuQR() {
                             <td className="border border-black px-1 py-1 text-center font-bold bg-emerald-50">{countH}</td>
                             <td className="border border-black px-1 py-1 text-center font-bold bg-amber-50">{countS}</td>
                             <td className="border border-black px-1 py-1 text-center font-bold bg-sky-50">{countI}</td>
-                            <td className="border border-black px-1 py-1 text-center font-bold bg-rose-50 text-rose-700">
-                              {countTK}
-                            </td>
+                            <td className="border border-black px-1 py-1 text-center font-bold bg-rose-50 text-rose-700">{countTK}</td>
                           </tr>
                         );
                       })}
@@ -1283,9 +1286,7 @@ export default function AbsenKartuQR() {
                         <th className="border border-black px-2 py-1.5 text-center w-24">Jam Masuk</th>
                         <th className="border border-black px-2 py-1.5 text-center w-24">Jam Pulang</th>
                         <th className="border border-black px-2 py-1.5 text-center w-36">Status Kehadiran</th>
-                        <th className="border border-black px-2 py-1.5 text-center w-44 print:hidden">
-                          Keterangan Guru (S / I)
-                        </th>
+                        <th className="border border-black px-2 py-1.5 text-center w-44 print:hidden">Keterangan Guru (S / I)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1415,8 +1416,7 @@ export default function AbsenKartuQR() {
                   <p>NIP. {profile?.nip || '-'}</p>
                 </div>
               </div>
-              </div>
-  
+            </div>
           </Card>
         </div>
       )}
