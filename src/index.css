@@ -65,7 +65,11 @@ body {
     overflow: visible !important;
   }
 
-  #root {
+  body:not(:has(.area-cetak-kartu)) #root {
+    display: none !important;
+  }
+
+  body:has(.area-cetak-kartu) .printable-report {
     display: none !important;
   }
 
